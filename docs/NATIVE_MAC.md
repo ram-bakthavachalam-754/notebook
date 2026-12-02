@@ -75,6 +75,12 @@ The first sync asks to use the "com.ram.notebook.sync.v1" Keychain item (the
 notebook key the old Electron sync helper saved); choose Always Allow. The notebook
 stays paired with your iPhone; no new pairing is needed.
 
+## App icon
+
+The Mac icon is drawn in code by `scripts/build-mac-icon.swift`. After changing
+it, run `npm run build:mac:icon` to rewrite every size in
+`ios/NotebookMac/Assets.xcassets/AppIcon.appiconset`, then rebuild.
+
 ## Saving links from Safari (iPhone)
 
 The iPhone app includes a share extension: Share → Notebook saves the page to

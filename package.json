@@ -10,6 +10,7 @@
     "build:icon": "swift -module-cache-path /tmp/notebook-icon-modules scripts/build-icon.swift",
     "test:native": "swift test --package-path native",
     "build:ios": "xcodebuild -project ios/Notebook.xcodeproj -scheme Notebook -configuration Debug -sdk iphonesimulator -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build",
+    "build:mac:icon": "swift -module-cache-path /tmp/notebook-icon-modules scripts/build-mac-icon.swift",
     "build:ios:icon": "swift -module-cache-path /tmp/notebook-icon-modules scripts/build-ios-icon.swift build/icon.png ios/Notebook/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
     "test:ios": "xcodebuild -project ios/Notebook.xcodeproj -scheme Notebook -configuration Debug -destination \"platform=iOS Simulator,name=iPhone 17 Pro\" -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES test",
     "build:macos": "xcodebuild -project ios/Notebook.xcodeproj -scheme NotebookMac -configuration Debug -derivedDataPath build/mac CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build",
