@@ -42,4 +42,10 @@ rm -rf "$DEST"
 mv "$DEST.installing" "$DEST"
 echo "Installed $DEST ($id)"
 
+# macOS caches app icons by path, so a replaced app can keep showing the old
+# one. Re-register it with Launch Services and restart the Dock to refresh it.
+touch "$DEST"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
+killall Dock >/dev/null 2>&1 || true
+
 if [ "${NO_OPEN:-}" != "1" ]; then open "$DEST"; fi
