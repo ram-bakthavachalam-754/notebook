@@ -108,7 +108,7 @@ struct NotebookSettings: View {
                 code = "" // Do not retain the QR secret in the text field.
                 while !Task.isCancelled {
                     try await Task.sleep(for:.seconds(3))
-                    if try await model.cloud.finishPairing() { model.reload(); await model.sync(); confirmation = nil; break }
+                    if try await model.cloud.finishPairing() { model.reload(); confirmation = nil; Task { await model.sync() }; break }
                 }
             } catch is CancellationError { }
             catch { pairingError = error.localizedDescription }

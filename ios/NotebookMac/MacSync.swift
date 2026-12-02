@@ -111,7 +111,11 @@ struct MacSyncSettings: View {
                 joinCode = "" // Don't keep the code's secret around.
                 while !Task.isCancelled {
                     try await Task.sleep(for:.seconds(3))
-                    if try await model.cloud.finishPairing() { model.reload(); await model.sync(); break }
+                    if try await model.cloud.finishPairing() {
+                        model.reload()
+                        Task { await model.sync() } // The download shows in the iCloud status above.
+                        break
+                    }
                 }
             } catch is CancellationError { }
             catch { problem = error.localizedDescription }

@@ -307,7 +307,8 @@ public actor CloudSync: CKSyncEngineDelegate {
         try store.setMetadata("notebook",approval.notebook)
         joinInvitation = nil; joinPrivateKey = nil
         _ = try? await cloudRequest { try await cloud().deleteRecord(withID:pairID(invite.invitation)) }
-        try await sync()
+        // The first download can take minutes; callers start it once they've
+        // shown that pairing worked.
         return true
     }
 }
