@@ -21,6 +21,10 @@ public actor CloudSync: CKSyncEngineDelegate {
     private var invite: PairingInvitation?
     private var invitationPrivateKey: Curve25519.KeyAgreement.PrivateKey?
     private var pendingRequest: PairingRequest?
+    /// A notebook made up for an invitation from a device not yet linked. It's
+    /// saved only when a device is approved, so showing a code and cancelling
+    /// leaves this device free to join another device's notebook instead.
+    private var newNotebook: (id: String, key: Data)?
     private var joinInvitation: PairingInvitation?
     private var joinPrivateKey: Curve25519.KeyAgreement.PrivateKey?
     public init(store: RecordStore, container: String = defaultContainer) { self.store = store; self.containerID = container }
@@ -221,17 +225,17 @@ public actor CloudSync: CKSyncEngineDelegate {
     public func beginPairing() async throws -> String {
         try await checkAccount()
         await cancelPairing()
-        let accountID = try await account()
+        let notebookID: String
         if try store.metadata("notebook") == nil {
-            let id = UUID().uuidString.lowercased()
-            try NotebookKeychain.write(SyncCrypto.randomKey(),account:"notebook:" + id)
-            try store.setMetadata("cloud-account",accountID)
-            try store.setMetadata("notebook",id)
+            let made = newNotebook ?? (UUID().uuidString.lowercased(), SyncCrypto.randomKey())
+            newNotebook = made; notebookID = made.id
+        } else {
+            try await start()
+            notebookID = notebook!
         }
-        try await start()
         _ = try await cloudRequest { try await cloud().save(CKRecordZone(zoneID:pairZone)) }
         let privateKey = Curve25519.KeyAgreement.PrivateKey()
-        let invitation = PairingInvitation(version:1,container:containerID,notebook:notebook!,invitation:UUID().uuidString.lowercased(),secret:SyncCrypto.randomKey(),publicKey:privateKey.publicKey.rawRepresentation,expires:Date().addingTimeInterval(600))
+        let invitation = PairingInvitation(version:1,container:containerID,notebook:notebookID,invitation:UUID().uuidString.lowercased(),secret:SyncCrypto.randomKey(),publicKey:privateKey.publicKey.rawRepresentation,expires:Date().addingTimeInterval(600))
         self.invite = invitation; invitationPrivateKey = privateKey; pendingRequest = nil
         return try invitation.code()
     }
@@ -247,9 +251,20 @@ public actor CloudSync: CKSyncEngineDelegate {
         } catch let error as CKError where error.code == .unknownItem { return nil }
     }
     public func approvePairing(confirmation: String) async throws {
-        guard let invite, invite.expires > Date(), let privateKey = invitationPrivateKey, let request = pendingRequest, let key,
+        guard let invite, invite.expires > Date(), let privateKey = invitationPrivateKey, let request = pendingRequest,
               confirmation == SyncCrypto.confirmation(request.publicKey) else { throw NotebookError.message("Pairing expired or the confirmation code changed. Try again.") }
         try await checkAccount()
+        if let made = newNotebook, made.id == invite.notebook {
+            // The first device approved: this one's notebook starts now.
+            let accountID = try await account()
+            guard try store.metadata("notebook") == nil else { throw NotebookError.message("This Mac joined another notebook. Show a new pairing code.") }
+            try NotebookKeychain.write(made.key,account:"notebook:" + made.id)
+            try store.setMetadata("cloud-account",accountID)
+            try store.setMetadata("notebook",made.id)
+            newNotebook = nil
+            try await start()
+        }
+        guard let key, notebook == invite.notebook else { throw NotebookError.message("Pairing expired or the confirmation code changed. Try again.") }
         let record = try await cloudRequest { try await cloud().record(for:pairID(invite.invitation)) }
         let responseKey = try SyncCrypto.pairingKey(privateKey:privateKey,publicKey:request.publicKey,secret:invite.secret)
         let approval = PairingApproval(notebook:invite.notebook,key:key,devicePublicKey:request.publicKey)

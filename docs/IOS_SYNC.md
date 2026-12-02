@@ -91,6 +91,21 @@ on both screens, then approve on the Mac. The Mac uploads its existing records;
 the phone downloads them into its own database. Notes created on the phone
 before pairing are included too, using unique record IDs.
 
+### A second Mac
+
+A Mac has no camera to scan with, so it pastes the code instead. On a Mac
+that's already connected, choose **Show Pairing Code**, then **Copy Code**
+(Universal Clipboard carries it across when both Macs use the same Apple
+Account). On the new Mac, open **iCloud → Join Another Mac**, paste the code and
+choose **Join**. Check the six digits match, then approve on the first Mac. The
+new Mac's notes are added to the shared notebook, as a phone's are. Once
+joined, either Mac can show codes for more devices.
+
+Showing a code on a Mac that isn't connected yet doesn't create its own notebook
+until a device is approved, so cancelling still leaves it free to join another
+Mac. A Mac that already approved a device has its own notebook and can't join a
+different one; its notes are kept and the code is refused.
+
 To retry pairing, generate another code on the Mac. On iPhone, Settings →
 **Pair again** keeps the scanner available even if the notebook is already linked.
 Re-pairing only accepts the same notebook and preserves local edits, history,
