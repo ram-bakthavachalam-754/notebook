@@ -12,8 +12,11 @@ private func typeLabel(_ type: String) -> String {
 private func typeIcon(_ type: String) -> String {
     ["brokerage":"chart.line.uptrend.xyaxis", "401k":"briefcase", "ira":"building.columns", "roth_ira":"building.columns", "hsa":"cross.case", "cash":"banknote"][type] ?? "wallet.bifold"
 }
-private func money(_ value: Double) -> String { value.formatted(.currency(code:"USD")) }
-private func signed(_ value: Double) -> String { (value > 0 ? "+" : "") + money(value) }
+/// Balances, values, gains and cash: masked while Hide Amounts is on.
+private func money(_ value: Double) -> String { AmountPrivacy.amount(value) }
+private func signed(_ value: Double) -> String { AmountPrivacy.signed(value) }
+/// A share price, which stays visible.
+private func price(_ value: Double) -> String { value.formatted(.currency(code:"USD")) }
 private func percent(_ value: Double) -> String { (value > 0 ? "+" : "") + (value / 100).formatted(.percent.precision(.fractionLength(2))) }
 
 struct FinanceAccounts: View {
@@ -191,10 +194,10 @@ struct FinanceDetail: View {
             }
             .width(min:110, ideal:150)
             TableColumn("Shares", value:\.holdingShares) { h in
-                Text(h.holdingShares.formatted(.number.precision(.fractionLength(0...8)))).monospacedDigit().foregroundStyle(.secondary)
+                Text(AmountPrivacy.quantity(h.holdingShares)).monospacedDigit().foregroundStyle(.secondary)
             }
             .width(min:56, ideal:70).alignment(.trailing)
-            TableColumn("Price", value:\.holdingPrice) { h in Text(h.holdingPrice > 0 ? money(h.holdingPrice) : "—").monospacedDigit() }
+            TableColumn("Price", value:\.holdingPrice) { h in Text(h.holdingPrice > 0 ? price(h.holdingPrice) : "—").monospacedDigit() }
                 .width(min:64, ideal:80).alignment(.trailing)
             TableColumn("Value", value:\.holdingValue) { h in Text(h.holdingPrice > 0 ? money(h.holdingValue) : "—").monospacedDigit().fontWeight(.medium) }
                 .width(min:76, ideal:100).alignment(.trailing)
@@ -262,7 +265,7 @@ struct FinanceDetail: View {
                 }
                 .chartYScale(domain:(low - pad)...(high + pad))
                 .chartXAxis { AxisMarks(preset:.aligned, values:.automatic(desiredCount:4)) }
-                .chartYAxis { AxisMarks(position:.trailing) { AxisGridLine(stroke:StrokeStyle(lineWidth:0.5, dash:[2, 3])); AxisValueLabel(format:.currency(code:"USD").precision(.fractionLength(0))) } }
+                .chartYAxis { AxisMarks(position:.trailing) { AxisGridLine(stroke:StrokeStyle(lineWidth:0.5, dash:[2, 3])); if !AmountPrivacy.shared.hidden { AxisValueLabel(format:.currency(code:"USD").precision(.fractionLength(0))) } } }
                 .frame(height:200)
                 .accessibilityLabel("Value over time")
             }
@@ -275,6 +278,7 @@ struct FinanceDetail: View {
             Button { sheet = .transaction(FinanceRow(raw:accountID == allAccounts ? [:] : ["accountId":accountID])) } label: { Label("Add Transaction", systemImage:"plus") }
                 .disabled(finance.rows("accounts").isEmpty).help("Add a buy, sell or existing holding")
             Button { Task { await finance.refreshPrices() } } label: { Label("Refresh Prices", systemImage:"arrow.clockwise") }.disabled(finance.refreshing).help("Refresh prices")
+            HideAmountsButton()
         }
         if let account {
             ToolbarItemGroup {
@@ -433,7 +437,7 @@ private struct TransactionRow: View {
         HStack(spacing:12) {
             Pill(text:kind == "holding" ? "Holding" : kind.capitalized, tint:kind == "buy" ? .green : kind == "sell" ? .red : .secondary).frame(width:62, alignment:.leading)
             Button(action:open) { Text(ticker).font(.body.weight(.semibold)) }.buttonStyle(.plain).frame(width:64, alignment:.leading)
-            Text("\(t.number("quantity").formatted(.number.precision(.fractionLength(0...8)))) × \(money(t.number("pricePerShare")))").monospacedDigit()
+            Text("\(AmountPrivacy.quantity(t.number("quantity"))) × \(price(t.number("pricePerShare")))").monospacedDigit()
             if let account { Text(account).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength:8)
             Text(JournalDates.date(t.text("date"))?.formatted(date:.abbreviated, time:.omitted) ?? String(t.text("date").prefix(10))).foregroundStyle(.secondary).monospacedDigit()
@@ -554,5 +558,14 @@ struct TransactionEditor: View {
         let day = DateFormatter(); day.locale = Locale(identifier:"en_US_POSIX"); day.dateFormat = "yyyy-MM-dd"
         updated.raw["date"] = day.string(from:date); updated.raw["notes"] = notes
         if finance.saveTransaction(updated) { dismiss() }
+    }
+}
+
+/// Shows or hides dollar amounts across Finance (also View ▸ Hide Amounts, ⇧⌘H).
+struct HideAmountsButton: View {
+    var body: some View {
+        let hidden = AmountPrivacy.shared.hidden
+        Button { AmountPrivacy.shared.hidden.toggle() } label: { Label(hidden ? "Show Amounts" : "Hide Amounts", systemImage:hidden ? "eye.slash" : "eye") }
+            .help(hidden ? "Show dollar amounts (⇧⌘H)" : "Hide dollar amounts, for use in public; prices and percentages stay (⇧⌘H)")
     }
 }

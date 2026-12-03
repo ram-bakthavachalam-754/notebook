@@ -3,7 +3,9 @@ import Charts
 import NotebookCore
 
 private func money(_ value: Double) -> String { value.formatted(.currency(code:"USD")) }
-private func signed(_ value: Double) -> String { (value > 0 ? "+" : "") + money(value) }
+/// Profits; masked while Hide Amounts is on (prices stay).
+private func signed(_ value: Double) -> String { AmountPrivacy.signed(value) }
+private func amount(_ value: Double) -> String { AmountPrivacy.amount(value) }
 private func parsePrice(_ text: String) -> Double? { Double(text.replacingOccurrences(of:",", with:"").replacingOccurrences(of:"$", with:"").trimmingCharacters(in:.whitespaces)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
 let tradingOverview = "__overview__", tradingWatchlist = "__watchlist__"
 
@@ -80,8 +82,8 @@ struct TradingOverview: View {
                     StatTile(title:"To buy", value:buy == 0 ? "–" : "\(buy)", detail:buy == 0 ? "No alerts waiting" : "alert\(buy == 1 ? "" : "s") waiting", tint:buy == 0 ? .primary : .orange)
                     StatTile(title:"Profit", value:signed(real.closed + real.open), detail:"\(signed(real.closed)) closed · \(signed(real.open)) open", tint:real.closed + real.open == 0 ? .primary : .gain(real.closed + real.open))
                     StatTile(title:"Record", value:record.trades == 0 ? "–" : "\(record.wins) of \(record.trades)", detail:record.trades == 0 ? "No sold trades yet" : "trades made money")
-                    StatTile(title:"Available", value:money(trading.available), detail:"of \(money(budget)), after waiting alerts")
-                    StatTile(title:"Risk in use", value:money(trading.openRisk), detail:"of \(money(trading.riskLimit)) limit", tint:trading.riskRoom > 0 ? .primary : .orange)
+                    StatTile(title:"Available", value:amount(trading.available), detail:"of \(amount(budget)), after waiting alerts")
+                    StatTile(title:"Risk in use", value:amount(trading.openRisk), detail:"of \(amount(trading.riskLimit)) limit", tint:trading.riskRoom > 0 ? .primary : .orange)
                 }
                 VStack(alignment:.leading, spacing:12) {
                     HStack(spacing:8) {
@@ -253,8 +255,8 @@ struct TradeIdeaDetail: View {
             Text("The plan").font(.headline)
             Text(idea.action + " at about " + money(unit) + (idea.isOption ? " (\(money(unit * 100)) a contract)" : "")).font(.body.weight(.medium))
             Grid(alignment:.leading, horizontalSpacing:18, verticalSpacing:5) {
-                row("Cost", money(cost) + (idea.isOption ? " — the most you can lose" : ""))
-                if !idea.isOption { row("Loss if stopped out", money(quantity * (idea.number("price") - idea.number("stop")))) }
+                row("Cost", amount(cost) + (idea.isOption ? " — the most you can lose" : ""))
+                if !idea.isOption { row("Loss if stopped out", amount(quantity * (idea.number("price") - idea.number("stop")))) }
                 row("\(idea.ticker) when alerted", money(idea.number("price")) + (underlying.map { " · now " + money($0) } ?? ""))
                 if let average = TradingMath.indicators(candles)?.averageVolume { row("Average volume", TradingModel.compact(average) + " shares a day (20 days)") }
                 if let cap = trading.quotes[idea.ticker]?.marketCap, cap > 0 { row("Market cap", "$" + TradingModel.compact(cap)) }
@@ -303,7 +305,7 @@ struct TradeIdeaDetail: View {
                     Spacer()
                     if let result { Text(signed(result)).font(.headline).monospacedDigit().foregroundStyle(result >= 0 ? .green : .red) }
                 }
-                Text("You bought \(quantity.formatted()) at \(money(paid))" + (idea.realOpen && value != nil ? "; now \(money(value!))." : ".")).font(.callout).monospacedDigit()
+                Text("You bought \(AmountPrivacy.quantity(quantity)) at \(money(paid))" + (idea.realOpen && value != nil ? "; now \(amount(value!))." : ".")).font(.callout).monospacedDigit()
                 if idea.realOpen { Button("I Sold This…") { selling = true } }
             } else {
                 Text(["skipped":"You skipped this alert.", "stop":"Ended: \(idea.ticker) reached the stop before you bought.", "target":"Ended: \(idea.ticker) reached the target before you bought.",

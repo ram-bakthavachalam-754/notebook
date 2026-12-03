@@ -4,7 +4,8 @@ import NotebookCore
 
 private func money(_ value: Double) -> String { value.formatted(.currency(code:"USD")) }
 private func signed(_ value: Double) -> String { (value > 0 ? "+" : "") + money(value) }
-private func shares(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...8))) }
+/// Shares you hold; hidden with Hide Amounts, as they give the value away.
+private func shares(_ value: Double) -> String { AmountPrivacy.quantity(value) }
 
 /// Opens a ticker page from a NavigationLink(value:) in Trading.
 struct TickerLink: Hashable { let ticker: String }
@@ -154,10 +155,10 @@ struct TickerDetail: View {
                 let total = finance.total("totalValue") - finance.total("realEstateValue")
                 let weight = total > 0 ? holding.number("currentValue") / total * 100 : 0
                 HStack(spacing:6) {
-                    Text("You own \(shares(holding.number("totalShares"))) \(finance.optionMeta(ticker) == nil ? (holding.number("totalShares") == 1 ? "share" : "shares") : (holding.number("totalShares") == 1 ? "contract" : "contracts")), worth \(money(holding.number("currentValue")))")
+                    Text("You own \(shares(holding.number("totalShares"))) \(finance.optionMeta(ticker) == nil ? (holding.number("totalShares") == 1 ? "share" : "shares") : (holding.number("totalShares") == 1 ? "contract" : "contracts")), worth \(AmountPrivacy.amount(holding.number("currentValue")))")
                     if holding.number("costBasis") > 0 {
                         Text("·").foregroundStyle(.tertiary)
-                        Text("\(signed(holding.number("profitLoss"))) (\(abs(holding.number("profitLossPercent")).formatted(.number.precision(.fractionLength(1))))%) all time").foregroundStyle(holding.number("profitLoss") >= 0 ? .green : .red)
+                        Text("\(AmountPrivacy.signed(holding.number("profitLoss"))) (\(abs(holding.number("profitLossPercent")).formatted(.number.precision(.fractionLength(1))))%) all time").foregroundStyle(holding.number("profitLoss") >= 0 ? .green : .red)
                     }
                     if total > 0 { Text("·").foregroundStyle(.tertiary); Text("\(weight.formatted(.number.precision(.fractionLength(1))))% of your portfolio") }
                 }
@@ -237,9 +238,9 @@ struct TickerDetail: View {
                         .width(min:120, ideal:220)
                         TableColumn("Shares", value:\.shares) { line in Text(shares(line.shares)).monospacedDigit() }.width(min:60, ideal:90).alignment(.trailing)
                         TableColumn("Avg cost", value:\.cost) { line in Text(money(line.cost)).monospacedDigit().foregroundStyle(.secondary) }.width(min:70, ideal:100).alignment(.trailing)
-                        TableColumn("Value", value:\.value) { line in Text(line.priced ? money(line.value) : "—").monospacedDigit() }.width(min:80, ideal:110).alignment(.trailing)
+                        TableColumn("Value", value:\.value) { line in Text(line.priced ? AmountPrivacy.amount(line.value) : "—").monospacedDigit() }.width(min:80, ideal:110).alignment(.trailing)
                         TableColumn("All time", value:\.gain) { line in
-                            Text(line.priced ? signed(line.gain) : "—").monospacedDigit().foregroundStyle(line.priced ? Color.gain(line.gain) : .secondary)
+                            Text(line.priced ? AmountPrivacy.signed(line.gain) : "—").monospacedDigit().foregroundStyle(line.priced ? Color.gain(line.gain) : .secondary)
                         }
                         .width(min:80, ideal:110).alignment(.trailing)
                     }

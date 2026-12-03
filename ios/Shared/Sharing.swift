@@ -403,7 +403,7 @@ struct SharedAccountView: View {
     let info: ShareInfo
     let view: [String:Any]
     let price: (String) -> Double?
-    private func money(_ value: Double) -> String { value.formatted(.currency(code:"USD")) }
+    private func money(_ value: Double) -> String { AmountPrivacy.amount(value) }
     private var holdings: [[String:Any]] { view["holdings"] as? [[String:Any]] ?? [] }
     /// Valued with this device's prices where it has them, else the owner's last.
     private func value(_ row: [String:Any]) -> Double {
@@ -437,7 +437,7 @@ struct SharedAccountView: View {
                             ForEach(Array(holdings.enumerated()), id:\.offset) { _, row in
                                 GridRow {
                                     Text(row["display"] as? String ?? row["ticker"] as? String ?? "").font(.body.weight(.medium)).gridColumnAlignment(.leading)
-                                    Text(((row["shares"] as? NSNumber)?.doubleValue ?? 0).formatted(.number.precision(.fractionLength(0...8))))
+                                    Text(AmountPrivacy.quantity((row["shares"] as? NSNumber)?.doubleValue ?? 0))
                                     Text(money(value(row)))
                                 }
                                 .monospacedDigit()
@@ -457,7 +457,7 @@ struct SharedAccountView: View {
                                 Text((t["type"] as? String ?? "").capitalized).frame(width:70, alignment:.leading)
                                 Text(t["display"] as? String ?? t["ticker"] as? String ?? "").fontWeight(.medium)
                                 Spacer()
-                                Text("\(((t["quantity"] as? NSNumber)?.doubleValue ?? 0).formatted(.number.precision(.fractionLength(0...8)))) × \(money((t["price"] as? NSNumber)?.doubleValue ?? 0))").monospacedDigit()
+                                Text("\(AmountPrivacy.quantity((t["quantity"] as? NSNumber)?.doubleValue ?? 0)) × \(((t["price"] as? NSNumber)?.doubleValue ?? 0).formatted(.currency(code:"USD")))").monospacedDigit()
                             }
                         }
                     }

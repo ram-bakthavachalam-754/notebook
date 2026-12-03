@@ -64,6 +64,8 @@ import WebKit
         if args.contains("--test-settings") { Task { await testSettings(args, 0, model:model, finance:finance) } }
         // --snapshot <png>: after a few seconds, write the window as it looks to the file and quit.
         if let i = args.firstIndex(of:"--snapshot"), i + 1 < args.count { Task { NSApp.activate(ignoringOtherApps:true); try? await Task.sleep(for:.seconds(Double(ProcessInfo.processInfo.environment["SNAPSHOT_DELAY"] ?? "") ?? 4)); await snapshot(args[i + 1]); exit(0) } }
+        // --hide-amounts: turn Hide Amounts on two seconds in, to see pages redraw (for --snapshot).
+        if args.contains("--hide-amounts") { Task { try? await Task.sleep(for:.seconds(2)); AmountPrivacy.shared.hidden = true } }
         // --window-size <width>x<height>: resize the window first, to snapshot more of a long page.
         if let i = args.firstIndex(of:"--window-size"), i + 1 < args.count {
             let parts = args[i + 1].split(separator:"x").compactMap { Double($0) }

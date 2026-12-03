@@ -4,6 +4,21 @@ import JavaScriptCore
 import UniformTypeIdentifiers
 import NotebookCore
 
+/// Hides dollar amounts (balances, values, gains, cash) for use in public;
+/// prices and percentages stay. Remembered on this device. Views that format
+/// through it redraw when it changes, since reading `hidden` is observed.
+@Observable final class AmountPrivacy {
+    static let shared = AmountPrivacy()
+    static let mask = "$•••••"
+    var hidden = UserDefaults.standard.bool(forKey:"hide-amounts") { didSet { UserDefaults.standard.set(hidden, forKey:"hide-amounts") } }
+    /// An amount of money, or the mask while hidden.
+    static func amount(_ value: Double) -> String { shared.hidden ? mask : value.formatted(.currency(code:"USD")) }
+    /// A change in money with its sign, or the mask while hidden.
+    static func signed(_ value: Double) -> String { shared.hidden ? mask : (value > 0 ? "+" : "") + value.formatted(.currency(code:"USD")) }
+    /// A number of shares or contracts, which with the price would give the amount away.
+    static func quantity(_ value: Double) -> String { shared.hidden ? "•••" : value.formatted(.number.precision(.fractionLength(0...8))) }
+}
+
 struct FinanceRow: Identifiable {
     var raw: [String:Any]
     var id: String { raw["id"] as? String ?? raw["ticker"] as? String ?? raw["date"] as? String ?? "" }

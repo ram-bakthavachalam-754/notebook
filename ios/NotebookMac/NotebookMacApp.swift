@@ -63,6 +63,8 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
                     Button(item.title) { NotificationCenter.default.post(name:.notebookShowSection, object:item.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
                 }
                 Divider()
+                Toggle("Hide Amounts", isOn:Binding(get:{ AmountPrivacy.shared.hidden }, set:{ AmountPrivacy.shared.hidden = $0 })).keyboardShortcut("h", modifiers:[.command, .shift])
+                Divider()
             }
             CommandGroup(after:.appSettings) {
                 Button("Lock Notebook") { NotificationCenter.default.post(name:.notebookLockNow, object:nil) }.keyboardShortcut("l").disabled(model?.lockEnabled != true)

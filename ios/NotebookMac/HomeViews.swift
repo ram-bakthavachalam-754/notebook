@@ -198,10 +198,10 @@ private struct FinanceTile: View {
         HomeTile(section:.finance, meta:accounts == 1 ? "1 account" : "\(accounts) accounts", open:{ actions.open(.finance) }) {
             if accounts == 0 { HomeEmpty(text:finance.loaded ? "Add an account to see your holdings here." : "Loading…") }
             else {
-                Text(finance.money(finance.total("totalValue") - finance.total("realEstateValue"))).font(.title.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(AmountPrivacy.amount(finance.total("totalValue") - finance.total("realEstateValue"))).font(.title.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 if finance.fullyPriced {
                     let change = finance.total("totalDayChange")
-                    Text("\(change >= 0 ? "+" : "")\(finance.money(change)) (\((finance.total("totalDayChangePercent") / 100).formatted(.percent.precision(.fractionLength(2))))) today")
+                    Text("\(AmountPrivacy.shared.hidden ? "" : (change >= 0 ? "+" : "") + finance.money(change) + " ")(\((finance.total("totalDayChangePercent") / 100).formatted(.percent.precision(.fractionLength(2))))) today")
                         .font(.callout).monospacedDigit().foregroundStyle(Color.gain(change))
                 } else { Text("Waiting for prices").font(.callout).foregroundStyle(.secondary) }
                 if history.count > 1 {
@@ -224,7 +224,7 @@ private struct TradingTile: View {
             if waiting.isEmpty { HomeEmpty(text:"No alerts waiting.") }
             ForEach(waiting.prefix(3)) { idea in HomeRow(title:"\(idea.ticker) · \(idea.vehicleLabel)", detail:"To buy", tint:.teal) { actions.trade(idea.id) } }
             Spacer(minLength:0)
-            Text("\(trading.available.formatted(.currency(code:"USD"))) available · market \(trading.marketHours ? "open" : "closed")").font(.caption).foregroundStyle(.secondary)
+            Text("\(AmountPrivacy.amount(trading.available)) available · market \(trading.marketHours ? "open" : "closed")").font(.caption).foregroundStyle(.secondary)
         }
     }
 }
