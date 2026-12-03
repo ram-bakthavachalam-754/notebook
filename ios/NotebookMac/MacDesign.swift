@@ -5,9 +5,17 @@ import SwiftUI
 enum MacStyle {
     static let pagePadding: CGFloat = 32
     static let readableWidth: CGFloat = 860
+    /// Three corner sizes: controls and small badges, tiles and pictures, cards.
+    static let controlRadius: CGFloat = 7
+    static let tileRadius: CGFloat = 10
     static let cardRadius: CGFloat = 14
-    static let titleFont = Font.system(size:30, weight:.semibold, design:.serif)
-    static let headingFont = Font.system(size:22, weight:.semibold, design:.serif)
+    /// Page titles and headings are the system font, sized by text style.
+    static let titleFont = Font.largeTitle.weight(.bold)
+    static let headingFont = Font.title.weight(.semibold)
+    /// The title of something written (a note, a journal day) is serif, like its text.
+    static let contentTitleFont = Font.system(.largeTitle, design:.serif).weight(.semibold)
+    /// A page's headline number.
+    static let figureFont = Font.system(size:34, weight:.semibold)
 }
 
 extension Color {
@@ -104,10 +112,10 @@ struct StatTile: View {
     var tint: Color = .primary
     var body: some View {
         VStack(alignment:.leading, spacing:5) {
-            Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
-            Text(value).font(.system(size:22, weight:.semibold, design:.rounded)).monospacedDigit().foregroundStyle(tint)
+            Text(title).font(.callout).foregroundStyle(.secondary)
+            Text(value).font(.title.weight(.semibold)).monospacedDigit().foregroundStyle(tint)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(2).fixedSize(horizontal:false, vertical:true) }
+            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(2, reservesSpace:true) }
         }
         .frame(maxWidth:.infinity, alignment:.topLeading)
         .card(padding:14)
@@ -128,11 +136,11 @@ struct Pill: View {
 /// A rounded square with a letter or symbol, for rows without a picture (a site, a ticker).
 struct Monogram: View {
     let text: String
-    var tint: Color = .notebookBlue
+    var tint: Color = .accentColor
     var size: CGFloat = 30
     var body: some View {
         Text(String(text.prefix(1)).uppercased())
-            .font(.system(size:size * 0.46, weight:.semibold, design:.rounded))
+            .font(.system(size:size * 0.46, weight:.semibold))
             .foregroundStyle(tint)
             .frame(width:size, height:size)
             .background(tint.opacity(0.13), in:RoundedRectangle(cornerRadius:size * 0.28, style:.continuous))
@@ -141,6 +149,15 @@ struct Monogram: View {
     static func tint(for name: String) -> Color {
         let palette: [Color] = [.blue, .indigo, .purple, .pink, .orange, .teal, .green, .cyan, .mint, .brown]
         return palette[Int(name.unicodeScalars.reduce(UInt32(7)) { ($0 &* 31) &+ $1.value } % UInt32(palette.count))]
+    }
+}
+
+/// A caution in a page: an orange symbol, with the words in the text color so they stay readable.
+struct WarningLabel: View {
+    let text: String
+    var body: some View {
+        Label { Text(text).foregroundStyle(.primary).fixedSize(horizontal:false, vertical:true) } icon: { Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange) }
+            .font(.callout)
     }
 }
 

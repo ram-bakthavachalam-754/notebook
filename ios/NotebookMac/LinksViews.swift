@@ -99,15 +99,15 @@ struct LinksList: View {
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:10) {
-                Image(systemName:"link").font(.system(size:13, weight:.semibold)).foregroundStyle(.blue)
+                Image(systemName:"link").font(.system(size:13, weight:.semibold)).foregroundStyle(Color.accentColor)
                 TextField("Paste a link to save it\(collection.map { " in \($0.name)" } ?? "")", text:$address).textFieldStyle(.plain).focused($addressFocused).onSubmit(add)
                 if adding { ProgressView().controlSize(.small) }
                 Button("Save", action:add).buttonStyle(.borderedProminent).controlSize(.small).disabled(address.trimmingCharacters(in:.whitespaces).isEmpty || adding)
             }
             .disabled(readOnly)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Color.cardFill, in:RoundedRectangle(cornerRadius:12, style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:12, style:.continuous).strokeBorder(addressFocused ? Color.blue.opacity(0.6) : Color.cardStroke))
+            .background(Color.cardFill, in:RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous).strokeBorder(addressFocused ? Color.accentColor.opacity(0.6) : Color.cardStroke))
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
             List {
                 ForEach(items) { link in
@@ -125,7 +125,7 @@ struct LinksList: View {
                 else if items.isEmpty { ContentUnavailableView("No links here", systemImage:"folder", description:Text("Drop a link here or paste one above.")) }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius:8).stroke(dropping ? Color.notebookBlue : .clear, lineWidth:2).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius:MacStyle.controlRadius).stroke(dropping ? Color.accentColor : .clear, lineWidth:2).allowsHitTesting(false))
         .dropDestination(for:URL.self) { urls, _ in
             guard !readOnly else { return false }
             Task { for url in urls where ["http","https"].contains(url.scheme ?? "") { await links.add(url.absoluteString, collection:target) } }

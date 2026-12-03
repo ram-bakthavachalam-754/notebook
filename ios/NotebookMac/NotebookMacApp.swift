@@ -97,6 +97,16 @@ extension MacWindow {
     }
 }
 
+/// News with no story chosen. Until there are headlines the list says what to
+/// do, so this pane stays blank instead of showing a second message.
+private struct NewsEmptyDetail: View {
+    @ObservedObject var news: NewsModel
+    var body: some View {
+        if news.stories.isEmpty && news.saved.isEmpty { Color.clear }
+        else { EmptyDetail(title:"No Story Selected", systemImage:"newspaper", message:"Choose a headline to read it here.") }
+    }
+}
+
 enum MacSection: String, CaseIterable, Identifiable {
     case notes, journal, finance, trading, explore, news, links, documents, agent, money
     var id: Self { self }
@@ -322,7 +332,7 @@ struct MacRoot: View {
         } else if section == .news {
             if let story = currentStory {
                 NewsReader(news:model.news, agent:model.agent, story:story).id(story.url)
-            } else { EmptyDetail(title:"No Story Selected", systemImage:"newspaper", message:"Choose a headline to read it here.") }
+            } else { NewsEmptyDetail(news:model.news) }
         } else if section == .links {
             LinksList(links:model.links, sharing:model.sharing, scope:selectedCollection ?? allLinks).id(selectedCollection ?? allLinks)
         } else if section == .agent {

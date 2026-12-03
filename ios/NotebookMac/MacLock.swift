@@ -67,9 +67,9 @@ struct MacLockScreen: View {
     var body: some View {
         VStack(spacing:16) {
             Image(systemName:"lock.fill").font(.system(size:30, weight:.medium)).foregroundStyle(.white)
-                .frame(width:72, height:72).background(LinearGradient(colors:[.orange, .pink], startPoint:.topLeading, endPoint:.bottomTrailing), in:RoundedRectangle(cornerRadius:20, style:.continuous))
+                .frame(width:72, height:72).background(LinearGradient(colors:[.orange, .pink], startPoint:.topLeading, endPoint:.bottomTrailing), in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
                 .shadow(color:.pink.opacity(0.25), radius:16, y:6)
-            Text("Notebook is locked").font(.system(size:28, weight:.semibold, design:.serif)).padding(.top, 6)
+            Text("Notebook is locked").font(MacStyle.titleFont).padding(.top, 6)
             Text("Unlock with Touch ID or your Mac password.").foregroundStyle(.secondary)
             Button { Task { await model.unlock(); if model.unlocked { model.startPolling() } } } label: { Label("Unlock", systemImage:"touchid").padding(.horizontal, 10) }
                 .keyboardShortcut(.defaultAction).controlSize(.large).buttonStyle(.borderedProminent).padding(.top, 4)

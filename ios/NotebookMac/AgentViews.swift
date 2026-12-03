@@ -85,7 +85,7 @@ struct MacAgentChat: View {
     private var welcome: some View {
         VStack(alignment:.leading, spacing:16) {
             Image(systemName:"sparkles").font(.system(size:22, weight:.semibold)).foregroundStyle(.white)
-                .frame(width:48, height:48).background(LinearGradient(colors:[.purple, .indigo], startPoint:.topLeading, endPoint:.bottomTrailing), in:RoundedRectangle(cornerRadius:14, style:.continuous))
+                .frame(width:48, height:48).background(LinearGradient(colors:[.purple, .indigo], startPoint:.topLeading, endPoint:.bottomTrailing), in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
             Text("A little help.\nA lot of possibility.").font(MacStyle.titleFont)
             Text("Find connections and get things done across your notes, journal, finances and documents.").foregroundStyle(.secondary)
             LazyVGrid(columns:[GridItem(.flexible(), spacing:12), GridItem(.flexible(), spacing:12)], spacing:12) {
@@ -121,7 +121,7 @@ struct MacAgentChat: View {
                     if !message.content.isEmpty {
                         Text(message.content).textSelection(.enabled)
                             .padding(.horizontal, 14).padding(.vertical, 10)
-                            .background(Color.notebookBlue.opacity(0.13), in:RoundedRectangle(cornerRadius:16, style:.continuous))
+                            .background(Color.accentColor.opacity(0.13), in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
                     }
                 }
             }
@@ -162,15 +162,15 @@ struct MacAgentChat: View {
                     Button { agent.cancel() } label: { Image(systemName:"stop.fill").font(.system(size:11, weight:.bold)).foregroundStyle(.white).frame(width:28, height:28).background(Color.primary.opacity(0.8), in:Circle()) }
                         .buttonStyle(.plain).help("Stop")
                 } else {
-                    Button(action:send) { Image(systemName:"arrow.up").font(.system(size:13, weight:.bold)).foregroundStyle(.white).frame(width:28, height:28).background(empty ? Color.secondary.opacity(0.4) : Color.notebookBlue, in:Circle()) }
+                    Button(action:send) { Image(systemName:"arrow.up").font(.system(size:13, weight:.bold)).foregroundStyle(.white).frame(width:28, height:28).background(empty ? Color.secondary.opacity(0.4) : Color.accentColor, in:Circle()) }
                         .buttonStyle(.plain).keyboardShortcut(.return, modifiers:.command).disabled(empty).help("Send (⌘↩)")
                 }
             }
             .font(.callout)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(.background, in:RoundedRectangle(cornerRadius:20, style:.continuous))
-        .overlay(RoundedRectangle(cornerRadius:20, style:.continuous).strokeBorder(dropping ? Color.notebookBlue : Color.cardStroke, lineWidth:dropping ? 2 : 1))
+        .background(.background, in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
+        .overlay(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous).strokeBorder(dropping ? Color.accentColor : Color.cardStroke, lineWidth:dropping ? 2 : 1))
         .shadow(color:.black.opacity(0.06), radius:12, y:4)
         .frame(maxWidth:780)
         .padding(.horizontal, 20).padding(.vertical, 16)

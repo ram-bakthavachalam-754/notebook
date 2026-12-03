@@ -217,7 +217,7 @@ struct AgentModelSettings: View {
             }
             Section {
                 LabeledContent("Saved key") {
-                    if removeKey { Text("Removed when you save").foregroundStyle(.orange) }
+                    if removeKey { Text("Removed when you save").foregroundStyle(.secondary) }
                     else { Text(savedKey ? "On this \(device)" : local ? "None (not needed for most local servers)" : "None").foregroundStyle(.secondary) }
                 }
                 SecureField(savedKey ? "Paste a new key to replace it" : "Paste your API key", text:$key)
@@ -298,7 +298,7 @@ struct AgentWebSearchSettings: View {
                 if provider == "parallel" {
                     Section {
                         LabeledContent("Saved key") {
-                            if removeKey { Text("Removed when you save").foregroundStyle(.orange) }
+                            if removeKey { Text("Removed when you save").foregroundStyle(.secondary) }
                             else { Text(savedKey ? "On this \(device)" : "None").foregroundStyle(.secondary) }
                         }
                         SecureField(savedKey ? "Paste a new key to replace it" : "Paste your Parallel API key", text:$key)

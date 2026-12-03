@@ -62,7 +62,7 @@ private struct AccountRow: View {
     var body: some View {
         HStack(spacing:10) {
             Image(systemName:icon).font(.system(size:13, weight:.medium)).foregroundStyle(.green)
-                .frame(width:28, height:28).background(Color.green.opacity(0.12), in:RoundedRectangle(cornerRadius:8, style:.continuous))
+                .frame(width:28, height:28).background(Color.green.opacity(0.12), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
             VStack(alignment:.leading, spacing:1) { Text(name).font(.system(.body, weight:.semibold)).lineLimit(1); Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength:6)
             Text(money(value)).font(.callout.weight(.medium)).monospacedDigit()
@@ -106,10 +106,10 @@ struct FinanceDetail: View {
         ScrollView {
             VStack(alignment:.leading, spacing:24) {
                 VStack(alignment:.leading, spacing:4) {
-                    Text(account.map { typeLabel($0.text("type")).uppercased() } ?? "\(finance.rows("accounts").count) ACCOUNTS").font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.green)
+                    Text(account.map { typeLabel($0.text("type")) } ?? "\(finance.rows("accounts").count) accounts").font(.callout).foregroundStyle(.secondary)
                     Text(account?.name ?? "All Accounts").font(MacStyle.titleFont)
-                    Text(money(number("totalValue") - number("realEstateValue"))).font(.system(size:40, weight:.semibold, design:.rounded)).monospacedDigit().padding(.top, 6)
-                    if !priced { Label("Some holdings have no current price yet, so totals leave them out. Refresh prices to update them.", systemImage:"exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange).padding(.top, 2) }
+                    Text(money(number("totalValue") - number("realEstateValue"))).font(MacStyle.figureFont).monospacedDigit().padding(.top, 6)
+                    if !priced { WarningLabel(text:"Some holdings have no current price yet, so totals leave them out. Refresh prices to update them.").padding(.top, 2) }
                 }
                 HStack(alignment:.top, spacing:12) {
                     StatTile(title:"Today", value:priced ? signed(number("totalDayChange")) : "—", detail:priced ? percent(number("totalDayChangePercent")) : "Waiting for prices", tint:priced ? .gain(number("totalDayChange")) : .secondary)
@@ -219,6 +219,7 @@ struct FinanceDetail: View {
                     LineMark(x:.value("Date", point.date), y:.value("Value", point.value)).foregroundStyle(up ? Color.green : Color.red).lineStyle(StrokeStyle(lineWidth:2)).interpolationMethod(.monotone)
                 }
                 .chartYScale(domain:(low - pad)...(high + pad))
+                .chartXAxis { AxisMarks(preset:.aligned, values:.automatic(desiredCount:4)) }
                 .chartYAxis { AxisMarks(position:.trailing) { AxisGridLine(stroke:StrokeStyle(lineWidth:0.5, dash:[2, 3])); AxisValueLabel(format:.currency(code:"USD").precision(.fractionLength(0))) } }
                 .frame(height:200)
                 .accessibilityLabel("Value over time")
@@ -258,7 +259,7 @@ struct FinanceDetail: View {
         } label: {
             HStack(spacing:3) {
                 Text(title)
-                if sortKey == key.rawValue { Image(systemName:ascending ? "chevron.up" : "chevron.down").font(.system(size:8, weight:.bold)) }
+                if sortKey == key.rawValue { Image(systemName:ascending ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)) }
             }
             .font(.caption.weight(.semibold)).foregroundStyle(sortKey == key.rawValue ? .primary : .secondary)
         }
@@ -304,7 +305,7 @@ struct FinanceAccountsTable: View {
         let lines = sorted(finance.rows("accounts").map(line))
         return VStack(alignment:.leading, spacing:24) {
             VStack(alignment:.leading, spacing:4) {
-                Text("\(lines.count) ACCOUNTS").font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.green)
+                Text("\(lines.count) accounts").font(.callout).foregroundStyle(.secondary)
                 Text("All Accounts").font(MacStyle.titleFont)
             }
             if lines.isEmpty { Text("No accounts yet.").foregroundStyle(.secondary).card() }
@@ -368,7 +369,7 @@ struct FinanceAccountsTable: View {
         } label: {
             HStack(spacing:3) {
                 Text(title)
-                if sortKey == key.rawValue { Image(systemName:ascending ? "chevron.up" : "chevron.down").font(.system(size:8, weight:.bold)) }
+                if sortKey == key.rawValue { Image(systemName:ascending ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)) }
             }
             .font(.caption.weight(.semibold)).foregroundStyle(sortKey == key.rawValue ? .primary : .secondary)
         }

@@ -139,7 +139,7 @@ struct TickerDetail: View {
         if price > 0 {
             let change = (quote?["change"] as? NSNumber)?.doubleValue
             let pct = (quote?["changePercent"] as? NSNumber)?.doubleValue ?? holding?.number("dayChangePercent") ?? 0
-            Text(((holding?.raw["priceEstimated"] as? Bool ?? false) ? "~" : "") + money(price)).font(.system(size:40, weight:.semibold, design:.rounded)).monospacedDigit()
+            Text(((holding?.raw["priceEstimated"] as? Bool ?? false) ? "~" : "") + money(price)).font(MacStyle.figureFont).monospacedDigit()
             Text("\(change.map { signed($0) + " " } ?? "")(\(abs(pct).formatted(.number.precision(.fractionLength(2))))%) today")
                 .foregroundStyle(pct >= 0 ? .green : .red).font(.callout).monospacedDigit()
             if let holding {

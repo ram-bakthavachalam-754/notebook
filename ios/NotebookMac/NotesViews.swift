@@ -130,7 +130,7 @@ struct NoteDetail: View {
                     .font(.caption).foregroundStyle(.tertiary).frame(maxWidth:.infinity).padding(.top, 14)
             }
             TextField("Untitled", text:Binding(get:{ item.title }, set:{ draft.change("title", $0) }))
-                .textFieldStyle(.plain).font(MacStyle.titleFont).padding(.horizontal, MacStyle.pagePadding).padding(.top, 10).disabled(readOnly)
+                .textFieldStyle(.plain).font(MacStyle.contentTitleFont).padding(.horizontal, MacStyle.pagePadding).padding(.top, 10).disabled(readOnly)
             TagField(tags:$tags, onCommit:commitTags).padding(.horizontal, MacStyle.pagePadding).padding(.top, 8).disabled(readOnly)
             NoteEditor(html:item.content, media:media, command:$command, editable:!readOnly) { draft.change("content", $0) }
         }
@@ -164,6 +164,7 @@ struct NoteDetail: View {
                 Button { sharingSheet = true } label: { Label("Share", systemImage:shareInfo == nil ? "person.crop.circle.badge.plus" : "person.2.fill") }
                     .help(shareInfo.map(shareLine) ?? "Share this note").disabled(draft.item.raw["_syncHeads"] == nil || !sharing.canShare("note"))
             }
+            groupGap
             ToolbarItemGroup {
                 Button { command = .bold } label: { Label("Bold", systemImage:"bold") }.help("Bold (⌘B)").disabled(readOnly)
                 Button { command = .italic } label: { Label("Italic", systemImage:"italic") }.help("Italic (⌘I)").disabled(readOnly)
@@ -171,14 +172,24 @@ struct NoteDetail: View {
                 Button { command = .bulletList } label: { Label("Bulleted List", systemImage:"list.bullet") }.help("Bulleted list").disabled(readOnly)
                 Button { command = .numberedList } label: { Label("Numbered List", systemImage:"list.number") }.help("Numbered list").disabled(readOnly)
             }
+            groupGap
             ToolbarItemGroup {
                 Button { MacTeleprompter.shared.start(title:item.displayTitle, html:item.content) } label: { Label("Teleprompter", systemImage:"play.rectangle") }
                     .help("Read this note from a panel at the top of the screen, near the camera; Notebook hides until you're done (⇧⌘T)").keyboardShortcut("t", modifiers:[.command, .shift])
             }
-            ToolbarItemGroup {
+            groupGap
+            ToolbarItem {
                 Button { draft.change("pinned", !item.pinned) } label: { Label(item.pinned ? "Unpin" : "Pin", systemImage:item.pinned ? "pin.slash" : "pin") }.help(item.pinned ? "Unpin" : "Pin to the top").disabled(readOnly)
+            }
+            // Delete stands apart so it isn't pressed by a slip from Pin.
+            groupGap
+            ToolbarItem {
                 Button(role:.destructive) { confirmDelete = true } label: { Label(shareInfo?.owner == false ? "Leave" : "Delete", systemImage:"trash") }.help(shareInfo?.owner == false ? "Remove this shared note from your notebook" : "Delete note")
             }
+    }
+    /// Keeps toolbar groups from running together into one capsule on macOS 26.
+    @ToolbarContentBuilder private var groupGap: some ToolbarContent {
+        if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
     }
     private var deleteMessage: String {
         guard let shareInfo else { return "It's removed from this Mac and from your other devices when they sync." }

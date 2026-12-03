@@ -31,7 +31,7 @@ struct MacDocumentsList: View {
             }
         }
         .overlay { if !documents.loaded { ProgressView() } else if documents.documents.isEmpty && documents.importing == nil { ContentUnavailableView("No documents yet", systemImage:"doc.text", description:Text("Add PDFs, photos, Word, Excel or text files. Their text is recognized on this Mac.")) } else if items.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
-        .overlay(RoundedRectangle(cornerRadius:8).stroke(dropping ? Color.notebookBlue : .clear, lineWidth:2))
+        .overlay(RoundedRectangle(cornerRadius:MacStyle.controlRadius).stroke(dropping ? Color.accentColor : .clear, lineWidth:2))
         .dropDestination(for:URL.self) { urls, _ in add(urls); return true } isTargeted: { dropping = $0 }
         .searchable(text:$query, prompt:"Search documents and their text")
         .navigationTitle("Documents")
@@ -71,7 +71,7 @@ struct MacDocumentDetail: View {
                     }
                 }
                 if let preview {
-                    Image(nsImage:preview).resizable().scaledToFit().frame(maxHeight:420).clipShape(RoundedRectangle(cornerRadius:10, style:.continuous))
+                    Image(nsImage:preview).resizable().scaledToFit().frame(maxHeight:420).clipShape(RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous))
                         .shadow(color:.black.opacity(0.12), radius:10, y:3).frame(maxWidth:.infinity)
                 }
                 SectionBlock("Notes") {

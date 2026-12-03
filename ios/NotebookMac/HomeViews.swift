@@ -40,7 +40,7 @@ struct MacHome: View {
         .navigationTitle("Notebook")
     }
     @ViewBuilder private var tiles: some View {
-        Text(Self.greeting()).font(.largeTitle.bold())
+        Text(Self.greeting()).font(MacStyle.titleFont)
         Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
         if sections.contains(.agent) && !kid { askBox.padding(.top, 20) }
         LazyVGrid(columns:columns, alignment:.leading, spacing:14) {
@@ -111,7 +111,7 @@ struct HomeTile<Content: View>: View {
             Button(action:open) {
                 HStack(spacing:8) {
                     Image(systemName:section.icon).font(.system(size:13, weight:.semibold)).foregroundStyle(.white)
-                        .frame(width:26, height:26).background(section.tint.gradient, in:RoundedRectangle(cornerRadius:7, style:.continuous))
+                        .frame(width:26, height:26).background(section.tint.gradient, in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
                     Text(title ?? section.title).font(.headline)
                     Spacer(minLength:8)
                     Text(meta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -148,7 +148,7 @@ struct HomeRow: View {
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(tint).lineLimit(1).layoutPriority(1) }
             }
             .padding(.vertical, 4).padding(.horizontal, 6)
-            .background(hovering ? Color.primary.opacity(0.06) : .clear, in:RoundedRectangle(cornerRadius:6, style:.continuous))
+            .background(hovering ? Color.primary.opacity(0.06) : .clear, in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(.horizontal, -6)
@@ -247,7 +247,7 @@ private struct ExploreTile: View {
                             Text(change.map { ($0 / 100).formatted(.percent.precision(.fractionLength(1)).sign(strategy:.always())) } ?? "–").font(.caption2).monospacedDigit()
                         }
                         .foregroundStyle(.white).padding(5).frame(maxWidth:.infinity, alignment:.leading)
-                        .background(exploreHeat(change, "1D", dark:scheme == .dark), in:RoundedRectangle(cornerRadius:5, style:.continuous))
+                        .background(exploreHeat(change, "1D", dark:scheme == .dark), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
                         .help(sector.name)
                     }
                 }

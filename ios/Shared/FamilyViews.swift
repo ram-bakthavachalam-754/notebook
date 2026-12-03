@@ -153,7 +153,7 @@ struct ChildEditor: View {
         VStack(spacing:0) {
             HStack {
                 VStack(alignment:.leading) {
-                    Text(profile.name).font(.system(size:24, weight:.semibold, design:.serif))
+                    Text(profile.name).font(.title.weight(.semibold))
                     Text("Age \(profile.age)").foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -379,7 +379,7 @@ struct EnrollmentSheet: View {
             if let image = QRCode.image(code) { image.interpolation(.none).resizable().frame(width:220, height:220) }
             Button(copied ? "Copied" : "Copy Code") { copyCode(); copied = true }
             VStack(spacing:4) {
-                Text(confirmation).font(.system(size:30, weight:.medium, design:.monospaced)).tracking(4)
+                Text(confirmation).font(.system(.largeTitle, design:.monospaced).weight(.medium)).tracking(4)
                 Text("Their screen shows this number after joining. The code expires in 10 minutes.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             Text("Then publish. With iCloud on, their device picks up the rules within a minute; otherwise install the rules file there.").font(.caption).foregroundStyle(.secondary)

@@ -36,7 +36,7 @@ struct TradingList: View {
     private func pageRow(_ title: String, detail: String, icon: String) -> some View {
         HStack(spacing:10) {
             Image(systemName:icon).font(.system(size:13, weight:.medium)).foregroundStyle(.teal)
-                .frame(width:28, height:28).background(Color.teal.opacity(0.12), in:RoundedRectangle(cornerRadius:8, style:.continuous))
+                .frame(width:28, height:28).background(Color.teal.opacity(0.12), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
             VStack(alignment:.leading, spacing:1) { Text(title).font(.system(.body, weight:.semibold)); Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 4)
@@ -76,7 +76,7 @@ struct TradingOverview: View {
         let budget = trading.setting("budget"), record = trading.record, real = trading.realProfit, buy = trading.ideas.filter(\.pending).count
         return VStack(alignment:.leading, spacing:24) {
                 PageHeader(title:"Trading", subtitle:"Alerts for what to buy, from price signals, earnings dates and headlines, sized by your risk rules. Tell Notebook when you buy, and it tells you when to sell.")
-                LazyVGrid(columns:[GridItem(.adaptive(minimum:150), spacing:12)], spacing:12) {
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:140), spacing:12)], spacing:12) {
                     StatTile(title:"To buy", value:buy == 0 ? "–" : "\(buy)", detail:buy == 0 ? "No alerts waiting" : "alert\(buy == 1 ? "" : "s") waiting", tint:buy == 0 ? .primary : .orange)
                     StatTile(title:"Profit", value:signed(real.closed + real.open), detail:"\(signed(real.closed)) closed · \(signed(real.open)) open", tint:real.closed + real.open == 0 ? .primary : .gain(real.closed + real.open))
                     StatTile(title:"Record", value:record.trades == 0 ? "–" : "\(record.wins) of \(record.trades)", detail:record.trades == 0 ? "No sold trades yet" : "trades made money")
@@ -90,10 +90,10 @@ struct TradingOverview: View {
                         Spacer()
                         if trading.researching { ProgressView().controlSize(.small); Text(trading.progress).font(.callout).foregroundStyle(.secondary).lineLimit(1) }
                         Button { Task { await trading.research() } } label: { Label(trading.researching ? "Researching…" : "Research Now", systemImage:"sparkle.magnifyingglass") }
-                            .buttonStyle(.borderedProminent).tint(.teal).disabled(trading.researching)
+                            .buttonStyle(.borderedProminent).disabled(trading.researching)
                     }
                     Text(status).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false, vertical:true)
-                    if !agent.canSummarize { Label("No AI model is set up, so only the strongest setups become ideas, without reading the news. Set one up in Agent Settings.", systemImage:"exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+                    if !agent.canSummarize { WarningLabel(text:"No AI model is set up, so only the strongest setups become ideas, without reading the news. Set one up in Agent Settings.") }
                 }
                 .card()
                 if !trading.notes.isEmpty {
@@ -117,7 +117,7 @@ struct TradingOverview: View {
                     }
                 }
                 Text("Not investment advice. Ideas come from rules and your AI model, which can be wrong; options can lose everything you pay. \(trading.robinhood.connected ? "Stock and option quotes are real time from Robinhood." : "Stock quotes are near real time, option quotes about 15 minutes delayed (Yahoo Finance). Connect Robinhood in Settings → Trading for real-time quotes.") Check the price and the news before you trade.")
-                    .font(.caption).foregroundStyle(.tertiary)
+                    .font(.caption).foregroundStyle(.secondary)
             }
             .pageColumn()
     }
@@ -134,7 +134,7 @@ struct TradingOverview: View {
     private func stat(_ title: String, _ value: String, detail: String, tint: Color) -> some View {
         VStack(alignment:.leading, spacing:4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(size:26, weight:.semibold)).monospacedDigit()
+            Text(value).font(.title.weight(.semibold)).monospacedDigit()
             Text(detail).font(.caption).foregroundStyle(tint == .primary ? .secondary : tint).monospacedDigit()
         }
     }
@@ -151,7 +151,7 @@ struct TradingWatchlist: View {
                 HStack(spacing:10) {
                     Image(systemName:"plus.magnifyingglass").foregroundStyle(.teal)
                     TextField("Add tickers, like AAPL, MSFT", text:$adding).textFieldStyle(.plain).onSubmit(add)
-                    Button("Add", action:add).buttonStyle(.borderedProminent).tint(.teal).controlSize(.small).disabled(adding.trimmingCharacters(in:.whitespaces).isEmpty)
+                    Button("Add", action:add).buttonStyle(.borderedProminent).controlSize(.small).disabled(adding.trimmingCharacters(in:.whitespaces).isEmpty)
                 }
                 .card(padding:12)
                 if trading.watchlist.isEmpty {

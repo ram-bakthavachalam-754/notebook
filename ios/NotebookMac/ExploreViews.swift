@@ -193,12 +193,19 @@ struct ExplorePage: View {
                 Text(percent(explore.change(of:symbols, p))).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.gain(explore.change(of:symbols, p) ?? 0))
             }
             if group == nil, !info.index.isEmpty { Text("The \(info.index) index · tracked by \(info.etf)").font(.callout).foregroundStyle(.secondary) }
-            controls
-            if group == nil { notices }
-            summary(symbols)
             if symbols.isEmpty {
-                Text(explore.busy.isEmpty ? "Nothing here yet. Press Refresh to load the lists." : explore.busy).foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label(explore.busy.isEmpty ? "No Companies Yet" : "Loading…", systemImage:"square.grid.3x3")
+                } description: {
+                    Text(explore.busy.isEmpty ? "Load the list to see its companies and prices." : explore.busy)
+                } actions: {
+                    if explore.busy.isEmpty { Button("Load Now") { Task { await explore.refreshAll() } } } else { ProgressView().controlSize(.small) }
+                }
+                .frame(maxWidth:.infinity).padding(.top, 60)
             } else {
+                controls
+                if group == nil { notices }
+                summary(symbols)
                 HeatMap(groups:mapGroups(group, tree), period:p, height:group?.level == "u" ? 300 : 440)
                 legend
                 tables(group, tree)
@@ -336,7 +343,7 @@ struct HeatMap: View {
         }
         .frame(height:height)
         .background(Color.cardFill)
-        .clipShape(RoundedRectangle(cornerRadius:10, style:.continuous))
+        .clipShape(RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous))
     }
     private func cells(_ size: CGSize) -> [Cell] {
         let headingHeight: CGFloat = 18
@@ -360,7 +367,7 @@ struct HeatMap: View {
             Text(percent(cell.change)).foregroundStyle(Color.gain(cell.change ?? 0))
             Spacer(minLength:0)
         }
-        .font(.system(size:11)).lineLimit(1).padding(.horizontal, 5)
+        .font(.subheadline).lineLimit(1).padding(.horizontal, 5)
         .frame(width:cell.rect.width, height:cell.rect.height)
         .contentShape(Rectangle()).onTapGesture(perform:cell.action)
         .offset(x:cell.rect.minX, y:cell.rect.minY)
@@ -373,7 +380,7 @@ struct HeatMap: View {
                 if w > length * font * 0.62, h > 44 {
                     VStack(spacing:1) { Text(cell.label).font(.system(size:font, weight:.semibold)); Text(percent(cell.change)).font(.system(size:max(10, font * 0.7))) }
                 } else if w > length * 7, h > 18 {
-                    Text(cell.label).font(.system(size:11, weight:.semibold))
+                    Text(cell.label).font(.subheadline.weight(.semibold))
                 }
             }
             .foregroundStyle(.white).lineLimit(1)
@@ -435,17 +442,17 @@ private struct StockTable: View {
                 HStack(spacing:6) {
                     Text(symbol).fontWeight(.semibold)
                     Text(stock?.name ?? "").foregroundStyle(.secondary).lineLimit(1)
-                    if trading.heldTickers.contains(symbol) { Pill(text:"OWN", tint:.green) }
-                    if trading.watchlist.contains(symbol) { Pill(text:"WATCH", tint:.teal) }
+                    if trading.heldTickers.contains(symbol) { Pill(text:"Own", tint:.green) }
+                    if trading.watchlist.contains(symbol) { Pill(text:"Watch", tint:.teal) }
                     if stock?.placedBy == "ai" { Pill(text:"AI", tint:.purple).help("Not in the S&P 500, so it has no published industry. Your AI model placed it; right-click to move it.") }
-                    if stock?.placedBy == "you" { Pill(text:"MOVED", tint:.secondary).help("You placed this one") }
+                    if stock?.placedBy == "you" { Pill(text:"Moved", tint:.secondary).help("You placed this one") }
                 }
                 .frame(maxWidth:.infinity, alignment:.leading)
                 Text((stock?.lists ?? []).map { ExploreModel.info($0).short }.joined(separator:" · ")).foregroundStyle(.secondary).font(.caption).lineLimit(1).frame(width:170, alignment:.trailing)
                 Text(explore.price(symbol).map { $0.formatted(.currency(code:"USD")) } ?? "–").frame(width:80, alignment:.trailing)
                 Text(percent(change)).font(.callout.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 2).frame(minWidth:66, alignment:.trailing)
-                    .background(heat(change, explore.period, dark:false), in:RoundedRectangle(cornerRadius:5))
+                    .background(heat(change, explore.period, dark:false), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius))
                     .frame(width:86, alignment:.trailing)
                 Text(dollars(explore.cap(symbol))).frame(width:84, alignment:.trailing)
                 Text(explore.quotes[symbol].map { compact($0.volume) } ?? "–").foregroundStyle(.secondary).frame(width:64, alignment:.trailing)
@@ -495,7 +502,7 @@ private struct GroupTable: View {
                         Text("\(group.symbols.count)").frame(width:50, alignment:.trailing)
                         Text(percent(change)).font(.callout.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2).frame(minWidth:66, alignment:.trailing)
-                            .background(heat(change, p, dark:false), in:RoundedRectangle(cornerRadius:5)).frame(width:86, alignment:.trailing)
+                            .background(heat(change, p, dark:false), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius)).frame(width:86, alignment:.trailing)
                         Text(dollars(group.symbols.reduce(0) { $0 + explore.cap($1) })).frame(width:84, alignment:.trailing)
                         Text(biggest).frame(width:64, alignment:.trailing)
                         HStack(spacing:4) {
@@ -518,7 +525,7 @@ private struct RowButtonStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Color.primary.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0), in:RoundedRectangle(cornerRadius:6))
+            .background(Color.primary.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius))
             .onHover { hovering = $0 }
     }
 }

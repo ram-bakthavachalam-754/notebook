@@ -42,8 +42,8 @@ struct NewsReader: View {
         ScrollView {
             VStack(alignment:.leading, spacing:16) {
                 VStack(alignment:.leading, spacing:8) {
-                    Text(story.topic.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(Color.notebookBlue)
-                    Text(story.title).font(.system(size:28, weight:.semibold, design:.serif)).textSelection(.enabled)
+                    Text(story.topic).font(.callout.weight(.medium)).foregroundStyle(Color.notebookBlue)
+                    Text(story.title).font(.system(.largeTitle, design:.serif).weight(.semibold)).textSelection(.enabled)
                     HStack(spacing:6) {
                         Text(story.byline)
                         if let date = story.publishedAt { Text("·"); Text(date.formatted(date:.abbreviated, time:.shortened)) }

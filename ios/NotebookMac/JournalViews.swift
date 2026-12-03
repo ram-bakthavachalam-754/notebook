@@ -54,11 +54,11 @@ struct JournalRow: View {
     var body: some View {
         HStack(alignment:.top, spacing:12) {
             VStack(spacing:0) {
-                Text(item.entryDate?.formatted(.dateTime.weekday(.abbreviated)).uppercased() ?? "—").font(.system(size:9, weight:.bold)).foregroundStyle(item.mood.tint)
-                Text(item.entryDate?.formatted(.dateTime.day()) ?? "?").font(.system(size:19, weight:.semibold, design:.rounded)).monospacedDigit()
+                Text(item.entryDate?.formatted(.dateTime.weekday(.abbreviated)).uppercased() ?? "—").font(.caption2.weight(.bold)).foregroundStyle(item.mood.tint)
+                Text(item.entryDate?.formatted(.dateTime.day()) ?? "?").font(.title2.weight(.semibold)).monospacedDigit()
             }
             .frame(width:38, height:42)
-            .background(item.mood.tint.opacity(0.1), in:RoundedRectangle(cornerRadius:9, style:.continuous))
+            .background(item.mood.tint.opacity(0.1), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
             VStack(alignment:.leading, spacing:3) {
                 HStack(spacing:6) {
                     Label(item.mood.label, systemImage:item.mood.symbol).font(.caption.weight(.medium)).foregroundStyle(item.mood.tint)
@@ -67,7 +67,7 @@ struct JournalRow: View {
                 Text(isNew && item.preview.isEmpty ? "New entry" : item.preview.isEmpty ? "No text" : item.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength:0)
-            if let thumbnail { Image(nsImage:thumbnail).resizable().scaledToFill().frame(width:42, height:42).clipShape(RoundedRectangle(cornerRadius:8, style:.continuous)) }
+            if let thumbnail { Image(nsImage:thumbnail).resizable().scaledToFill().frame(width:42, height:42).clipShape(RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous)) }
         }
         .padding(.vertical, 4)
         .task(id:item.firstMediaID) {
@@ -111,8 +111,8 @@ struct JournalDetail: View {
             }
             HStack(alignment:.center, spacing:12) {
                 VStack(alignment:.leading, spacing:4) {
-                    Text(item.entryDate?.formatted(.dateTime.weekday(.wide)).uppercased() ?? "").font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(item.mood.tint)
-                    Text(item.entryDate?.formatted(.dateTime.month(.wide).day().year()) ?? "Undated").font(MacStyle.titleFont)
+                    Text(item.entryDate?.formatted(.dateTime.weekday(.wide)) ?? "").font(.callout.weight(.medium)).foregroundStyle(item.mood.tint)
+                    Text(item.entryDate?.formatted(.dateTime.month(.wide).day().year()) ?? "Undated").font(MacStyle.contentTitleFont)
                 }
                 Spacer()
                 DatePicker("Date", selection:Binding(get:{ item.entryDate ?? Date() }, set:{ draft.change("date", JournalDates.stored($0)) }), displayedComponents:.date)

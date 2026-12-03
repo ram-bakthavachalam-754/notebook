@@ -32,7 +32,7 @@ struct MacSyncSettings: View {
                 Section("Connect a Device") {
                     if let pending {
                         Text("“\(pending["name"] as? String ?? "A device")” wants to connect. Check that it shows this number:")
-                        Text(pending["confirmation"] as? String ?? "").font(.system(size:30, weight:.medium, design:.monospaced)).tracking(4)
+                        Text(pending["confirmation"] as? String ?? "").font(.system(.largeTitle, design:.monospaced).weight(.medium)).tracking(4)
                         HStack { Button("Approve") { approve() }.keyboardShortcut(.defaultAction); Button("Cancel") { cancel() } }
                     } else if let qr {
                         HStack(alignment:.top, spacing:16) {
@@ -53,7 +53,7 @@ struct MacSyncSettings: View {
                     Section("Join Another Mac") {
                         if let joinConfirmation {
                             Text("Check that the other Mac shows this number, then approve there:")
-                            Text(joinConfirmation).font(.system(size:30, weight:.medium, design:.monospaced)).tracking(4)
+                            Text(joinConfirmation).font(.system(.largeTitle, design:.monospaced).weight(.medium)).tracking(4)
                             HStack { ProgressView().controlSize(.small); Text("Waiting for approval…").foregroundStyle(.secondary) }.font(.callout)
                             Button("Cancel") { stopJoining() }
                         } else {

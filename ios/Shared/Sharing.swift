@@ -421,8 +421,8 @@ struct SharedAccountView: View {
     var page: some View {
             VStack(alignment:.leading, spacing:20) {
                 VStack(alignment:.leading, spacing:6) {
-                    Text(view["name"] as? String ?? info.title).font(.system(size:28, weight:.semibold, design:.serif))
-                    Text(money(total)).font(.system(size:34, weight:.semibold)).monospacedDigit()
+                    Text(view["name"] as? String ?? info.title).font(.largeTitle.weight(.bold))
+                    Text(money(total)).font(.largeTitle.weight(.semibold)).monospacedDigit()
                     Text("\(shareLine(info)) · not counted in your totals").font(.callout).foregroundStyle(.secondary)
                     if let updated = view["updatedAt"] as? String, let date = ISO8601DateFormatter().date(from:updated) {
                         Text("Updated \(date.formatted(.relative(presentation:.named)))").font(.caption).foregroundStyle(.tertiary)

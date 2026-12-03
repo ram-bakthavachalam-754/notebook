@@ -15,7 +15,7 @@ struct AgentProse: View {
             ForEach(blocks) { block in
                 switch block.kind {
                 case "heading":
-                    inline(block.content).font(block.level == 1 ? .system(size:26, weight:.semibold, design:.serif) : block.level == 2 ? .title3.weight(.semibold) : .headline).accessibilityAddTraits(.isHeader).padding(.top,block.id == 0 ? 0 : 14).padding(.bottom,10)
+                    inline(block.content).font(block.level == 1 ? .title.weight(.semibold) : block.level == 2 ? .title3.weight(.semibold) : .headline).accessibilityAddTraits(.isHeader).padding(.top,block.id == 0 ? 0 : 14).padding(.bottom,10)
                 case "item":
                     HStack(alignment:.firstTextBaseline,spacing:8) {
                         Text(block.marker).foregroundStyle(.secondary).monospacedDigit().frame(minWidth:20,alignment:.trailing)
