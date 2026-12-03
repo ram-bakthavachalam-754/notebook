@@ -343,7 +343,7 @@ struct HeatMap: View {
         }
         .frame(height:height)
         .background(Color.cardFill)
-        .clipShape(RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous))
+        .clipShape(RoundedRectangle(cornerRadius:NotebookStyle.tileRadius, style:.continuous))
     }
     private func cells(_ size: CGSize) -> [Cell] {
         let headingHeight: CGFloat = 18
@@ -434,7 +434,7 @@ private struct StockTable: View {
             TableColumn("\(p) change", value:\.changeOrder) { line in
                 Text(percent(line.change)).font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 1).frame(minWidth:62, alignment:.trailing)
-                    .background(heat(line.change, p, dark:scheme == .dark), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius))
+                    .background(heat(line.change, p, dark:scheme == .dark), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius))
             }
             .width(min:74, ideal:84).alignment(.trailing)
             TableColumn("Market cap", value:\.cap) { line in Text(dollars(line.cap)).monospacedDigit() }.width(min:64, ideal:84).alignment(.trailing)
@@ -488,7 +488,7 @@ private struct GroupTable: View {
                         Text("\(group.symbols.count)").frame(width:50, alignment:.trailing)
                         Text(percent(change)).font(.callout.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2).frame(minWidth:66, alignment:.trailing)
-                            .background(heat(change, p, dark:scheme == .dark), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius)).frame(width:86, alignment:.trailing)
+                            .background(heat(change, p, dark:scheme == .dark), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius)).frame(width:86, alignment:.trailing)
                         Text(dollars(group.symbols.reduce(0) { $0 + explore.cap($1) })).frame(width:84, alignment:.trailing)
                         Text(biggest).frame(width:64, alignment:.trailing)
                         HStack(spacing:4) {
@@ -511,7 +511,7 @@ private struct RowButtonStyle: ButtonStyle {
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Color.primary.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius))
+            .background(Color.primary.opacity(configuration.isPressed ? 0.08 : hovering ? 0.045 : 0), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius))
             .onHover { hovering = $0 }
     }
 }

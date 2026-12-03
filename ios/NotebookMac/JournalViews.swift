@@ -3,11 +3,6 @@ import PhotosUI
 import UniformTypeIdentifiers
 import NotebookCore
 
-extension NotebookItem {
-    var mood: JournalMood { JournalMood(stored:raw["mood"] as? String) }
-    var entryDate: Date? { JournalDates.date(date) }
-}
-
 struct JournalList: View {
     @ObservedObject var model: NotebookModel
     @Binding var selection: String?
@@ -58,7 +53,7 @@ struct JournalRow: View {
                 Text(item.entryDate?.formatted(.dateTime.day()) ?? "?").font(.title2.weight(.semibold)).monospacedDigit()
             }
             .frame(width:38, height:42)
-            .background(item.mood.tint.opacity(0.1), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
+            .background(item.mood.tint.opacity(0.1), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous))
             VStack(alignment:.leading, spacing:3) {
                 HStack(spacing:6) {
                     Label(item.mood.label, systemImage:item.mood.symbol).font(.caption.weight(.medium)).foregroundStyle(item.mood.tint)
@@ -67,7 +62,7 @@ struct JournalRow: View {
                 Text(isNew && item.preview.isEmpty ? "New entry" : item.preview.isEmpty ? "No text" : item.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength:0)
-            if let thumbnail { Image(nsImage:thumbnail).resizable().scaledToFill().frame(width:42, height:42).clipShape(RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous)) }
+            if let thumbnail { Image(nsImage:thumbnail).resizable().scaledToFill().frame(width:42, height:42).clipShape(RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous)) }
         }
         .padding(.vertical, 4)
         .task(id:item.firstMediaID) {
@@ -108,12 +103,12 @@ struct JournalDetail: View {
                     Spacer()
                     Button("Keep This Version") { confirmResolve = true }
                 }
-                .font(.callout).padding(.horizontal, MacStyle.pagePadding).padding(.vertical, 8).background(.orange.opacity(0.12))
+                .font(.callout).padding(.horizontal, NotebookStyle.pagePadding).padding(.vertical, 8).background(.orange.opacity(0.12))
             }
             HStack(alignment:.center, spacing:12) {
                 VStack(alignment:.leading, spacing:4) {
                     Text(item.entryDate?.formatted(.dateTime.weekday(.wide)) ?? "").font(.callout.weight(.medium)).foregroundStyle(item.mood.tint)
-                    Text(item.entryDate?.formatted(.dateTime.month(.wide).day().year()) ?? "Undated").font(MacStyle.contentTitleFont)
+                    Text(item.entryDate?.formatted(.dateTime.month(.wide).day().year()) ?? "Undated").font(NotebookStyle.contentTitleFont)
                 }
                 Spacer()
                 Button { choosingDate = true } label: { Label("Change Date", systemImage:"calendar") }
@@ -127,8 +122,8 @@ struct JournalDetail: View {
                 }
                 .fixedSize().tint(item.mood.tint).help("How was the day?")
             }
-            .padding(.horizontal, MacStyle.pagePadding).padding(.top, 24)
-            TagField(tags:$tags, suggestions:tagCounts(model.journal.map(\.tags)).map(\.tag), onCommit:commitTags).padding(.horizontal, MacStyle.pagePadding).padding(.top, 10)
+            .padding(.horizontal, NotebookStyle.pagePadding).padding(.top, 24)
+            TagField(tags:$tags, suggestions:tagCounts(model.journal.map(\.tags)).map(\.tag), onCommit:commitTags).padding(.horizontal, NotebookStyle.pagePadding).padding(.top, 10)
             NoteEditor(html:item.content, media:media, command:$command) { draft.change("content", $0) }
         }
         .toolbar {

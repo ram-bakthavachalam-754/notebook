@@ -5,6 +5,8 @@ final class NotebookUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--reset-ui-test-data"]
         app.launch()
+        // Notebook opens on Home; notes are written from the Notes tab.
+        XCTAssertTrue(app.tabBars.buttons["Notes"].waitForExistence(timeout:15)); app.tabBars.buttons["Notes"].tap()
         XCTAssertTrue(app.buttons["New note"].waitForExistence(timeout:15))
         app.buttons["New note"].tap()
         let title = app.textFields["Untitled"]
@@ -18,6 +20,7 @@ final class NotebookUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["--ui-testing"]
         app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Notes"].waitForExistence(timeout:15)); app.tabBars.buttons["Notes"].tap()
         XCTAssertTrue(app.buttons.containing(.staticText,identifier:"Offline iPhone note").firstMatch.waitForExistence(timeout:10))
         app.buttons.containing(.staticText,identifier:"Offline iPhone note").firstMatch.tap()
         XCTAssertTrue(app.webViews.textViews.firstMatch.waitForExistence(timeout:10))
@@ -111,6 +114,7 @@ extension NotebookUITests {
         app.launchEnvironment["NOTEBOOK_TEST_LIBRARY_SIZE"]="1000"
         app.launchEnvironment["NOTEBOOK_TEST_SAVE_DELAY_MS"]="1000"
         app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Notes"].waitForExistence(timeout:30)); app.tabBars.buttons["Notes"].tap()
         XCTAssertTrue(app.buttons["New note"].waitForExistence(timeout:30))
         app.buttons["New note"].tap()
         let title=app.textFields["Untitled"]
@@ -132,6 +136,7 @@ extension NotebookUITests {
         let row=app.buttons.containing(.staticText,identifier:"Responsive draft").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout:10))
         app.terminate(); app.launchArguments=["--ui-testing"]; app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Notes"].waitForExistence(timeout:15)); app.tabBars.buttons["Notes"].tap()
         XCTAssertTrue(row.waitForExistence(timeout:15)); row.tap()
         XCTAssertTrue(editor.waitForExistence(timeout:10))
         XCTAssertTrue(editor.value.debugDescription.contains(first + last),editor.value.debugDescription)
@@ -139,19 +144,21 @@ extension NotebookUITests {
 }
 
 extension NotebookUITests {
-    /// Documents is the seventh app, so on an iPhone it lives under More. Going
-    /// back from a document must return to the Documents list, then to More.
-    func testDocumentsUnderMoreNavigatesBackToItsList() throws {
+    /// Documents is the seventh app, so on an iPhone it isn't in the tab bar and
+    /// opens from its Home tile. Going back from a document must return to the
+    /// Documents list, then to Home.
+    func testDocumentsFromHomeNavigatesBackToItsList() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--reset-ui-test-data"]
         app.launchEnvironment["NOTEBOOK_TEST_DOCUMENT_COUNT"] = "12"
         app.launch()
         continueAfterFailure = false
-        XCTAssertTrue(app.tabBars.buttons["More"].waitForExistence(timeout:15), app.debugDescription)
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout:15), app.debugDescription)
         XCTAssertFalse(app.tabBars.buttons["Documents"].exists)
-        app.tabBars.buttons["More"].tap()
-        XCTAssertTrue(app.buttons["Documents"].waitForExistence(timeout:5), app.debugDescription)
-        app.buttons["Documents"].tap()
+        let tile = app.buttons["Documents"].firstMatch
+        for _ in 0..<6 { if tile.exists && tile.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(tile.waitForExistence(timeout:5), app.debugDescription)
+        tile.tap()
         XCTAssertTrue(app.staticTexts["Receipt 1.txt"].waitForExistence(timeout:10), app.debugDescription)
         app.staticTexts["Receipt 1.txt"].tap()
         XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout:5), app.debugDescription)
@@ -159,19 +166,19 @@ extension NotebookUITests {
         app.navigationBars.buttons["Documents"].tap()
         XCTAssertTrue(app.staticTexts["Receipt 0.txt"].waitForExistence(timeout:5), app.debugDescription)
         XCTAssertTrue(app.navigationBars["Documents"].exists)
-        app.navigationBars.buttons["More"].tap()
-        XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout:5))
-        XCTAssertTrue(app.buttons["Documents"].exists)
+        app.navigationBars.buttons["Home"].tap()
+        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["Documents"].firstMatch.exists)
     }
-    /// The bar follows use: the apps chosen most come first, the rest go under More.
+    /// The bar is Home, then the apps chosen most; the rest open from Home.
     func testTabBarOrdersAppsByUse() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing", "--reset-ui-test-data"]
         app.launchEnvironment["NOTEBOOK_TEST_TAB_USAGE"] = "documents,finance,documents,agent,documents,finance"
         app.launch()
         continueAfterFailure = false
-        XCTAssertTrue(app.tabBars.buttons["More"].waitForExistence(timeout:15), app.debugDescription)
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout:15), app.debugDescription)
         let labels = app.tabBars.buttons.allElementsBoundByIndex.map(\.label)
-        XCTAssertEqual(labels, ["Documents", "Finance", "Agent", "Notes", "More"], app.tabBars.firstMatch.debugDescription)
+        XCTAssertEqual(labels, ["Home", "Documents", "Finance", "Agent", "Notes"], app.tabBars.firstMatch.debugDescription)
     }
 }

@@ -105,7 +105,7 @@ struct AgentProseText: NSViewRepresentable {
     }
     static func render(_ blocks: [AgentProseBlock]) -> NSAttributedString {
         // The size notes are read at, with headings, code and tables in step.
-        let body = NSFont.systemFont(ofSize:MacStyle.readingSize)
+        let body = NSFont.systemFont(ofSize:NotebookStyle.readingSize)
         let out = NSMutableAttributedString()
         func append(_ piece: NSMutableAttributedString, _ style: NSParagraphStyle) {
             piece.append(NSAttributedString(string:"\n", attributes:[.font:body]))

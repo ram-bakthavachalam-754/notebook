@@ -19,7 +19,7 @@ struct NotebookDocuments: View {
         NotebookStack {
             List {
                 if !model.loaded {
-                    HStack { Spacer(); ProgressView(); Spacer() }.padding(.top, 60).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    EmptyView()
                 } else if items.isEmpty {
                     ContentUnavailableView {
                         Label(query.isEmpty ? "Keep the paper. Find the words." : "No matches",systemImage:"doc.text.magnifyingglass")
@@ -38,7 +38,7 @@ struct NotebookDocuments: View {
                     } header: { Text("\(items.count) \(items.count == 1 ? "document" : "documents")").textCase(nil) }
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).background(Color.notebookPaper)
+            .listStyle(.plain).overlay { if !model.loaded { PlaceholderRows() } }
             .searchable(text:$query,prompt:"Search documents and their text")
             .navigationTitle("Documents")
             .toolbar {
@@ -92,7 +92,7 @@ struct DocumentRow: View {
                 Text(item.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
                 Text("\(item.kindLabel) · \(item.sizeLabel)" + (item.pages > 1 ? " · \(item.pages) pages" : "")).font(.caption).foregroundStyle(.secondary)
                 if !item.notes.isEmpty { Text(item.notes).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                if !item.tags.isEmpty { Text(item.tags.joined(separator:" · ")).font(.caption).foregroundStyle(Color.notebookBlue) }
+                if !item.tags.isEmpty { Text(item.tags.joined(separator:" · ")).font(.caption).foregroundStyle(Color.accentColor) }
             }
             Spacer()
         }.padding(.vertical,6).contentShape(Rectangle())
@@ -119,7 +119,7 @@ struct DocumentDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
-                TextField("Name",text:$name).font(.custom("Charter",size:26)).onSubmit { model.update(current,name:name) }
+                TextField("Name",text:$name).font(.title2.weight(.bold)).onSubmit { model.update(current,name:name) }
                 Text("\(current.kindLabel) · \(current.sizeLabel)" + (current.pages > 0 ? " · \(current.pages) \(current.pages == 1 ? "page" : "pages")" : "")).font(.caption).foregroundStyle(.secondary)
                 Label(current.statusLabel,systemImage:current.textStatus == "ready" ? "text.viewfinder" : "doc").font(.caption).foregroundStyle(["failed","unsupported"].contains(current.textStatus) ? .red : .secondary)
                 if let preview { Image(uiImage:preview).resizable().scaledToFit().frame(maxHeight:360).frame(maxWidth:.infinity).background(Color(uiColor:.secondarySystemBackground)).clipShape(RoundedRectangle(cornerRadius:12)) }
@@ -138,7 +138,6 @@ struct DocumentDetail: View {
                 }
             }.padding(20).frame(maxWidth:680).frame(maxWidth:.infinity,alignment:.leading)
         }
-        .background(Color.notebookPaper)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {

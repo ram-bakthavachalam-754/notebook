@@ -38,7 +38,7 @@ struct TradingList: View {
     private func pageRow(_ title: String, detail: String, icon: String) -> some View {
         HStack(spacing:10) {
             Image(systemName:icon).font(.system(size:13, weight:.medium)).foregroundStyle(.teal)
-                .frame(width:28, height:28).background(Color.teal.opacity(0.12), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
+                .frame(width:28, height:28).background(Color.teal.opacity(0.12), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous))
             VStack(alignment:.leading, spacing:1) { Text(title).font(.system(.body, weight:.semibold)); Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 4)
@@ -235,7 +235,7 @@ struct TradeIdeaDetail: View {
         return VStack(alignment:.leading, spacing:22) {
                 VStack(alignment:.leading, spacing:6) {
                     HStack(alignment:.firstTextBaseline) {
-                        Text("\(idea.ticker) · \(idea.bullish ? "Bullish" : "Bearish") · \(idea.vehicleLabel)").font(MacStyle.titleFont)
+                        Text("\(idea.ticker) · \(idea.bullish ? "Bullish" : "Bearish") · \(idea.vehicleLabel)").font(NotebookStyle.titleFont)
                         Spacer()
                         NavigationLink(value:TickerLink(ticker:idea.ticker)) { Text("About \(idea.ticker)") }.buttonStyle(.link)
                     }

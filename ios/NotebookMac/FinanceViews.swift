@@ -65,7 +65,7 @@ private struct AccountRow: View {
     var body: some View {
         HStack(spacing:10) {
             Image(systemName:icon).font(.system(size:13, weight:.medium)).foregroundStyle(.green)
-                .frame(width:28, height:28).background(Color.green.opacity(0.12), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
+                .frame(width:28, height:28).background(Color.green.opacity(0.12), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous))
             VStack(alignment:.leading, spacing:1) { Text(name).font(.system(.body, weight:.semibold)).lineLimit(1); Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength:6)
             Text(money(value)).font(.callout.weight(.medium)).monospacedDigit()
@@ -123,8 +123,8 @@ struct FinanceDetail: View {
             VStack(alignment:.leading, spacing:24) {
                 VStack(alignment:.leading, spacing:4) {
                     Text(account.map { typeLabel($0.text("type")) } ?? "\(finance.rows("accounts").count) accounts").font(.callout).foregroundStyle(.secondary)
-                    Text(account?.name ?? "All Accounts").font(MacStyle.titleFont)
-                    Text(money(number("totalValue") - number("realEstateValue"))).font(MacStyle.figureFont).monospacedDigit().padding(.top, 6)
+                    Text(account?.name ?? "All Accounts").font(NotebookStyle.titleFont)
+                    Text(money(number("totalValue") - number("realEstateValue"))).font(NotebookStyle.figureFont).monospacedDigit().padding(.top, 6)
                     if !priced { WarningLabel(text:"Some holdings have no current price yet, so totals leave them out. Refresh prices to update them.").padding(.top, 2) }
                 }
                 HStack(alignment:.top, spacing:12) {
@@ -344,7 +344,7 @@ struct FinanceAccountsTable: View {
         return VStack(alignment:.leading, spacing:24) {
             VStack(alignment:.leading, spacing:4) {
                 Text("\(lines.count) accounts").font(.callout).foregroundStyle(.secondary)
-                Text("All Accounts").font(MacStyle.titleFont)
+                Text("All Accounts").font(NotebookStyle.titleFont)
             }
             if lines.isEmpty { Text("No accounts yet.").foregroundStyle(.secondary).card() }
             else { table(lines) }
@@ -561,11 +561,3 @@ struct TransactionEditor: View {
     }
 }
 
-/// Shows or hides dollar amounts across Finance (also View ▸ Hide Amounts, ⇧⌘H).
-struct HideAmountsButton: View {
-    var body: some View {
-        let hidden = AmountPrivacy.shared.hidden
-        Button { AmountPrivacy.shared.hidden.toggle() } label: { Label(hidden ? "Show Amounts" : "Hide Amounts", systemImage:hidden ? "eye.slash" : "eye") }
-            .help(hidden ? "Show dollar amounts (⇧⌘H)" : "Hide dollar amounts, for use in public; prices and percentages stay (⇧⌘H)")
-    }
-}

@@ -108,8 +108,8 @@ struct LinksList: View {
             }
             .disabled(readOnly)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Color.cardFill, in:RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous).strokeBorder(addressFocused ? Color.accentColor.opacity(0.6) : Color.cardStroke))
+            .background(Color.cardFill, in:RoundedRectangle(cornerRadius:NotebookStyle.tileRadius, style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:NotebookStyle.tileRadius, style:.continuous).strokeBorder(addressFocused ? Color.accentColor.opacity(0.6) : Color.cardStroke))
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
             List {
                 ForEach(items) { link in
@@ -127,7 +127,7 @@ struct LinksList: View {
                 else if items.isEmpty { ContentUnavailableView("No links here", systemImage:"folder", description:Text("Drop a link here or paste one above.")) }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius:MacStyle.controlRadius).stroke(dropping ? Color.accentColor : .clear, lineWidth:2).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius:NotebookStyle.controlRadius).stroke(dropping ? Color.accentColor : .clear, lineWidth:2).allowsHitTesting(false))
         .dropDestination(for:URL.self) { urls, _ in
             guard !readOnly else { return false }
             Task { for url in urls where ["http","https"].contains(url.scheme ?? "") { await links.add(url.absoluteString, collection:target) } }

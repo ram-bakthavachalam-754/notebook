@@ -32,7 +32,7 @@ struct MacHome: View {
                 let q = query.trimmingCharacters(in:.whitespaces)
                 if q.isEmpty { tiles } else { HomeSearchResults(model:model, query:q, sections:sections, actions:actions) }
             }
-            .padding(.horizontal, MacStyle.pagePadding).padding(.vertical, 26)
+            .padding(.horizontal, NotebookStyle.pagePadding).padding(.vertical, 26)
             .frame(maxWidth:.infinity, alignment:.leading)
         }
         .background(Color(nsColor:.windowBackgroundColor))
@@ -40,7 +40,7 @@ struct MacHome: View {
         .navigationTitle("Notebook")
     }
     @ViewBuilder private var tiles: some View {
-        Text(Self.greeting()).font(MacStyle.titleFont)
+        Text(Self.greeting()).font(NotebookStyle.titleFont)
         Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
         if sections.contains(.agent) && !kid { askBox.padding(.top, 20) }
         LazyVGrid(columns:columns, alignment:.leading, spacing:14) {
@@ -73,8 +73,8 @@ struct MacHome: View {
                 .help("Ask").accessibilityLabel("Ask")
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(Color.homeTile, in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
-        .overlay(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
+        .background(Color.homeTile, in:RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous))
+        .overlay(RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
     }
     private func ask() {
         let text = question.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -92,11 +92,6 @@ struct MacHome: View {
     }
 }
 
-extension Color {
-    /// A tile sits a step above the Home page's background in light and dark.
-    static let homeTile = Color(nsColor:.controlBackgroundColor)
-}
-
 /// A Home tile: the section's icon and name (a button that opens it), a short
 /// line at the trailing edge, and the section's newest content below.
 struct HomeTile<Content: View>: View {
@@ -111,7 +106,7 @@ struct HomeTile<Content: View>: View {
             Button(action:open) {
                 HStack(spacing:8) {
                     Image(systemName:section.icon).font(.system(size:13, weight:.semibold)).foregroundStyle(.white)
-                        .frame(width:26, height:26).background(section.tint.gradient, in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
+                        .frame(width:26, height:26).background(section.tint.gradient, in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous))
                     Text(title ?? section.title).font(.headline)
                     Spacer(minLength:8)
                     Text(meta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -125,9 +120,9 @@ struct HomeTile<Content: View>: View {
         }
         .padding(14)
         .frame(maxWidth:.infinity, minHeight:176, alignment:.topLeading)
-        .background(Color.homeTile, in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
-        .overlay(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous).strokeBorder(hovering ? Color.primary.opacity(0.18) : Color.cardStroke))
-        .contentShape(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
+        .background(Color.homeTile, in:RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous))
+        .overlay(RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous).strokeBorder(hovering ? Color.primary.opacity(0.18) : Color.cardStroke))
+        .contentShape(RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous))
         .onTapGesture(perform:open)
         .onHover { hovering = $0 }
     }
@@ -148,7 +143,7 @@ struct HomeRow: View {
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(tint).lineLimit(1).layoutPriority(1) }
             }
             .padding(.vertical, 4).padding(.horizontal, 6)
-            .background(hovering ? Color.primary.opacity(0.06) : .clear, in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
+            .background(hovering ? Color.primary.opacity(0.06) : .clear, in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(.horizontal, -6)
@@ -247,7 +242,7 @@ private struct ExploreTile: View {
                             Text(change.map { ($0 / 100).formatted(.percent.precision(.fractionLength(1)).sign(strategy:.always())) } ?? "–").font(.caption2).monospacedDigit()
                         }
                         .foregroundStyle(.white).padding(5).frame(maxWidth:.infinity, alignment:.leading)
-                        .background(exploreHeat(change, "1D", dark:scheme == .dark), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius, style:.continuous))
+                        .background(exploreHeat(change, "1D", dark:scheme == .dark), in:RoundedRectangle(cornerRadius:NotebookStyle.controlRadius, style:.continuous))
                         .help(sector.name)
                     }
                 }

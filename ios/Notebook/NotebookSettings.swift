@@ -21,7 +21,7 @@ struct NotebookSettings: View {
                 Section {
                     VStack(alignment:.leading,spacing:10) {
                         Image(systemName:"laptopcomputer.and.iphone").font(.system(size:36,weight:.light)).foregroundStyle(Color.notebookBlue)
-                        Text("Your notebook, together.").font(.custom("Charter",size:27))
+                        Text("Your notebook, together.").font(.title.weight(.bold))
                         Text("A complete copy on each device. Write anywhere, even offline.").font(.subheadline).foregroundStyle(.secondary)
                     }.padding(.vertical,12)
                     LabeledContent("iCloud",value:model.connected ? "Connected" : "Not connected")
@@ -50,7 +50,7 @@ struct NotebookSettings: View {
                 }
                 if model.unlocked && !model.agent.kidMode {
                     Section {
-                        NavigationLink { AgentSettingsView(agent:model.agent).scrollContentBackground(.hidden).background(Color.notebookPaper) } label: {
+                        NavigationLink { AgentSettingsView(agent:model.agent) } label: {
                             AgentSettingsRow(icon:"sparkles", tint:.purple, title:"AI Agent", value:model.agent.config["model"] ?? "")
                         }
                         .accessibilityIdentifier("settings-ai-agent")
@@ -71,12 +71,12 @@ struct NotebookSettings: View {
                 }
                 if model.unlocked {
                     Section {
-                        NavigationLink { FamilySettings(family:model.family, agent:model.agent).scrollContentBackground(.hidden).background(Color.notebookPaper) } label: { Label("Family", systemImage:"person.2") }
-                        NavigationLink { SharingSettings(sharing:model.sharing).scrollContentBackground(.hidden).background(Color.notebookPaper) } label: { Label("Sharing", systemImage:"person.crop.circle.badge.plus") }
+                        NavigationLink { FamilySettings(family:model.family, agent:model.agent) } label: { Label("Family", systemImage:"person.2") }
+                        NavigationLink { SharingSettings(sharing:model.sharing) } label: { Label("Sharing", systemImage:"person.crop.circle.badge.plus") }
                     } footer: { Text(model.agent.kidMode || model.agent.enrollment != nil ? "A parent manages this device." : "Choose which apps your children get and what Ask will talk about.") }
                 }
             }
-            .scrollContentBackground(.hidden).background(Color.notebookPaper)
+            
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented:$scanning) { PairingScanner { scanned in code = scanned; scanning = false; connect() } }

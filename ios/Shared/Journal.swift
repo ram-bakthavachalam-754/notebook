@@ -78,6 +78,8 @@ extension NotebookModel {
 }
 
 extension NotebookItem {
+    var mood: JournalMood { JournalMood(stored:raw["mood"] as? String) }
+    var entryDate: Date? { JournalDates.date(date) }
     /// The first photo or video in an entry, for its list thumbnail.
     var firstMediaID: String? {
         guard let match = content.range(of:#"data-media=["']([^"']+)["']"#, options:.regularExpression) else { return nil }

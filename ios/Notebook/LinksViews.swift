@@ -43,7 +43,7 @@ struct NotebookLinks: View {
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
                 if !model.loaded {
-                    HStack { Spacer(); ProgressView(); Spacer() }.padding(.top, 60).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    EmptyView()
                 } else if items.isEmpty {
                     ContentUnavailableView {
                         Label(query.isEmpty ? "Save it for later." : "No matches", systemImage:"link")
@@ -73,7 +73,7 @@ struct NotebookLinks: View {
                     }
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).background(Color.notebookPaper)
+            .listStyle(.plain).overlay { if !model.loaded { PlaceholderRows() } }
             .searchable(text:$query, prompt:"Search links")
             .refreshable { await notebook.sync(); model.reload() }
             .navigationTitle(collection?.name ?? (scope == "__unsorted__" ? "Unsorted" : "Links"))

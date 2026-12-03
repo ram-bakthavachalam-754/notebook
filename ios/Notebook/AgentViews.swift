@@ -35,7 +35,7 @@ struct NotebookAgent: View {
                             if agent.messages.isEmpty && !agent.busy {
                                 VStack(alignment:.leading,spacing:18) {
                                     Image(systemName:"sparkle").font(.system(size:32)).foregroundStyle(Color.notebookBlue)
-                                    Text("A little help.\nA lot of possibility.").font(.custom("Charter",size:34))
+                                    Text("A little help.\nA lot of possibility.").font(.largeTitle.weight(.bold))
                                     Text("Find connections and get things done across your notes, journal, and finances.").foregroundStyle(.secondary)
                                     suggestion("Turn reflection into a note", "Read my recent journal entries and summarize recurring themes. Save the summary as a note.")
                                     suggestion("See where the money goes", "Review my finances and this month's spending. Explain what stands out, using my saved data.")
@@ -70,7 +70,7 @@ struct NotebookAgent: View {
                                         }
                                     }
                                     .padding(message.role == "user" ? 16 : 0)
-                                    .background(message.role == "user" ? Color.notebookPaper : Color.clear,in:RoundedRectangle(cornerRadius:14))
+                                    .background(message.role == "user" ? Color.homeTile : Color.clear,in:RoundedRectangle(cornerRadius:14))
                                     .id(message.id)
                                 }
                             }
@@ -127,7 +127,7 @@ struct NotebookAgent: View {
                             if agent.busy { Button("Stop") { agent.cancel() }.buttonStyle(.bordered) }
                             else { Button { send() } label: { Image(systemName:"arrow.up").font(.body.weight(.semibold)).padding(4) }.buttonStyle(.borderedProminent).disabled(draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && pending.isEmpty).accessibilityLabel("Send message") }
                         }
-                    }.padding(14).background(Color.notebookPaper,in:RoundedRectangle(cornerRadius:16))
+                    }.padding(14).background(Color.homeTile,in:RoundedRectangle(cornerRadius:16))
                     .fileImporter(isPresented:$attachingFiles,allowedContentTypes:[.item],allowsMultipleSelection:true) { result in
                         if case .success(let urls) = result { Task { for item in await documents.importFiles(urls,source:"chat") { attach(item) } } }
                     }
@@ -180,7 +180,7 @@ struct NotebookAgent: View {
         }
     }
     private func suggestion(_ title: String, _ prompt: String) -> some View {
-        Button { draft = prompt } label: { HStack { Text(title).font(.subheadline); Spacer(); Image(systemName:"arrow.up.right") }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(Color.notebookPaper,in:RoundedRectangle(cornerRadius:12)) }.buttonStyle(.plain)
+        Button { draft = prompt } label: { HStack { Text(title).font(.subheadline); Spacer(); Image(systemName:"arrow.up.right") }.padding(14).frame(maxWidth:.infinity,alignment:.leading).background(Color.homeTile,in:RoundedRectangle(cornerRadius:12)) }.buttonStyle(.plain)
     }
     private func attach(_ item: DocumentItem) {
         guard !pending.contains(where: { $0.id == item.id }) else { return }

@@ -20,7 +20,7 @@ private struct FinanceChange: View {
     private var direction: String { rounded > 0 ? "Gain" : rounded < 0 ? "Loss" : "Unchanged" }
     private var value: String {
         let money = abs(rounded).formatted(.currency(code:"USD"))
-        let signed = (rounded > 0 ? "+" : rounded < 0 ? "−" : "") + money
+        let signed = AmountPrivacy.shared.hidden ? AmountPrivacy.mask : (rounded > 0 ? "+" : rounded < 0 ? "−" : "") + money
         guard let percent, percent.isFinite else { return signed }
         let percentage = (percent * 100).rounded() / 100
         let sign = percentage > 0 ? "+" : percentage < 0 ? "−" : ""
@@ -54,7 +54,7 @@ struct FinanceEdit: Identifiable {
 struct NotebookFinance: View {
     @ObservedObject var notebook: NotebookModel
     @ObservedObject private var robinhood: RobinhoodLink
-    @StateObject private var model: FinanceModel
+    @ObservedObject private var model: FinanceModel
     @State private var section = "Investments"
     @State private var edit: FinanceEdit?
     @State private var importing = false
@@ -63,23 +63,23 @@ struct NotebookFinance: View {
     @State private var pendingImport: [String:Any]?
     @State private var spendingCategory: FinanceRow?
     @State private var settings = false
-    init(notebook: NotebookModel) {
-        self.notebook = notebook; robinhood = notebook.robinhood
-        _model = StateObject(wrappedValue:FinanceModel(store:notebook.store,shares:notebook.shareLibrary,authorized:{ [weak notebook] in notebook?.unlocked == true }))
+    /// The window's Finance data, shared with Home's tile.
+    init(notebook: NotebookModel, model: FinanceModel) {
+        self.notebook = notebook; robinhood = notebook.robinhood; self.model = model
     }
     var body: some View {
         NotebookStack {
             List {
                 Section { Picker("Finance section",selection:$section) { Text("Investments").tag("Investments"); Text("Spending").tag("Spending") }.pickerStyle(.segmented) }
                 if let notice = model.notice { Section { Text(notice).font(.footnote).foregroundStyle(.secondary) } }
-                if !model.loaded { Section { HStack { Spacer(); ProgressView(); Spacer() } }.listRowBackground(Color.clear) }
+                if !model.loaded { Section { PlaceholderRows(count:4).frame(height:240).listRowInsets(EdgeInsets()) } }
                 else if section == "Investments" { investments }
                 else { FinanceSpending(model:model,selected:$spendingCategory) }
             }
             .navigationTitle("Finance")
-            .scrollContentBackground(.hidden).background(Color.notebookPaper)
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) { Button { settings = true } label: { Image(systemName:"gearshape") }.accessibilityLabel("Finance sync settings") }
+                ToolbarItem(placement:.topBarTrailing) { HideAmountsButton() }
                 ToolbarItem(placement:.topBarTrailing) {
                     Menu {
                         Button("New account",systemImage:"plus") { edit = FinanceEdit(field:"accounts",row:FinanceRow(raw:[:])) }
@@ -135,7 +135,7 @@ struct NotebookFinance: View {
         Section {
             VStack(alignment:.leading,spacing:10) {
                 Text("Net worth").font(.subheadline).foregroundStyle(.secondary)
-                Text(model.fullyPriced ? model.money(model.total("netWorth")) : "—").font(.system(size:36,weight:.regular,design:.serif)).minimumScaleFactor(0.5).lineLimit(1).accessibilityIdentifier("finance-net-worth")
+                Text(model.fullyPriced ? model.money(model.total("netWorth")) : "—").font(NotebookStyle.figureFont).minimumScaleFactor(0.5).lineLimit(1).accessibilityIdentifier("finance-net-worth")
                 if !model.fullyPriced { Text("Refresh prices to value every holding.").font(.footnote).foregroundStyle(.secondary) }
                 else if robinhood.connected { Text("Live prices from Robinhood").font(.footnote).foregroundStyle(.secondary) }
                 if model.fullyPriced && !model.holdings.isEmpty {
@@ -203,7 +203,7 @@ struct FinanceHoldingRow: View {
     let row: FinanceRow
     var body: some View {
         VStack(alignment:.leading,spacing:6) {
-            FinanceNameValue(name:model.displayTicker(row.text("ticker")),detail:"\(row.number("totalShares").formatted(.number.precision(.fractionLength(0...8)))) \(model.optionMeta(row.text("ticker")) == nil ? "shares" : "contracts") · \(model.money(row.number("avgCostBasis"))) average cost",value:row.number("currentPrice") > 0 ? model.money(row.number("currentValue")) : "Unpriced")
+            FinanceNameValue(name:model.displayTicker(row.text("ticker")),detail:"\(AmountPrivacy.quantity(row.number("totalShares"))) \(model.optionMeta(row.text("ticker")) == nil ? "shares" : "contracts") · \(model.priceText(row.number("avgCostBasis"))) average cost",value:row.number("currentPrice") > 0 ? model.money(row.number("currentValue")) : "Unpriced")
             if row.number("currentPrice") > 0 {
                 HStack(alignment:.firstTextBaseline) {
                     Text("Gain / loss").foregroundStyle(.secondary)
@@ -221,7 +221,7 @@ struct FinanceHistoryChart: View {
             if let date = ISO8601DateFormatter().date(from:row.id + "T12:00:00Z") {
                 LineMark(x:.value("Date",date),y:.value("Net worth",row.raw["netWorth"] as? Double ?? row.number("totalValue") - row.number("liabilities"))).foregroundStyle(Color.notebookBlue)
             }
-        }.chartYScale(domain:.automatic(includesZero:false)).accessibilityLabel("Net worth history")
+        }.chartYScale(domain:.automatic(includesZero:false)).chartYAxis(AmountPrivacy.shared.hidden ? .hidden : .automatic).accessibilityLabel("Net worth history")
     }
 }
 /// An account's value in each daily snapshot.
@@ -229,7 +229,7 @@ struct FinanceValueChart: View {
     let points: [(date: Date, value: Double)]
     var body: some View {
         Chart(points, id:\.date) { point in LineMark(x:.value("Date",point.date),y:.value("Value",point.value)).foregroundStyle(Color.notebookBlue) }
-            .chartYScale(domain:.automatic(includesZero:false)).accessibilityLabel("Value history")
+            .chartYScale(domain:.automatic(includesZero:false)).chartYAxis(AmountPrivacy.shared.hidden ? .hidden : .automatic).accessibilityLabel("Value history")
     }
 }
 struct FinanceSnapshots: View {
@@ -243,7 +243,7 @@ struct FinanceSnapshots: View {
                     LabeledContent("Total assets",value:model.money(row.number("totalValue")))
                     LabeledContent("Net worth",value:model.money(row.raw["netWorth"] as? Double ?? row.number("totalValue") - row.number("liabilities")))
                     ForEach(["cash","stockValue","realEstateValue","liabilities"],id:\.self) { key in LabeledContent(key == "stockValue" ? "Investments" : key == "realEstateValue" ? "Property" : key.capitalized,value:model.money(row.number(key))) }
-                    if let tickers=row.raw["tickers"] as? [String:[String:Any]] { Section("Holdings that day") { ForEach(tickers.keys.sorted(),id:\.self) { ticker in FinanceNameValue(name:ticker,detail:"\((tickers[ticker]?["shares"] as? Double ?? 0).formatted()) shares",value:model.money(tickers[ticker]?["value"] as? Double ?? 0)) } } }
+                    if let tickers=row.raw["tickers"] as? [String:[String:Any]] { Section("Holdings that day") { ForEach(tickers.keys.sorted(),id:\.self) { ticker in FinanceNameValue(name:ticker,detail:"\(AmountPrivacy.quantity(tickers[ticker]?["shares"] as? Double ?? 0)) shares",value:model.money(tickers[ticker]?["value"] as? Double ?? 0)) } } }
                 }.navigationTitle(row.id) } label: { FinanceNameValue(name:row.id,value:model.money(row.raw["netWorth"] as? Double ?? row.number("totalValue") - row.number("liabilities"))) }
                 .swipeActions { Button("Delete",role:.destructive) { deleting=row } }
             }
@@ -268,7 +268,7 @@ struct FinanceAccount: View {
                 LabeledContent("Cash",value:model.money(account.number("cashBalance"))); Button("Edit account") { edit=FinanceEdit(field:"accounts",row:account) }
             }
             Section("Holdings") { ForEach(model.scopedHoldings(accountID)) { row in NavigationLink { FinanceHolding(model:model,ticker:row.text("ticker")) } label: { FinanceHoldingRow(model:model,row:row) } } }
-            Section("Transactions") { ForEach(model.rows("transactions").filter{$0.text("accountId")==accountID}.sorted{$0.text("date")>$1.text("date")}) { row in Button { edit=FinanceEdit(field:"transactions",row:row) } label: { FinanceNameValue(name:model.displayTicker(row.text("ticker")),detail:"\(row.text("type").capitalized) · \(row.text("date"))",value:"\(row.number("quantity").formatted(.number.precision(.fractionLength(0...8)))) × \(model.money(row.number("pricePerShare")))") }.foregroundStyle(.primary) } }
+            Section("Transactions") { ForEach(model.rows("transactions").filter{$0.text("accountId")==accountID}.sorted{$0.text("date")>$1.text("date")}) { row in Button { edit=FinanceEdit(field:"transactions",row:row) } label: { FinanceNameValue(name:model.displayTicker(row.text("ticker")),detail:"\(row.text("type").capitalized) · \(row.text("date"))",value:"\(AmountPrivacy.quantity(row.number("quantity"))) × \(model.priceText(row.number("pricePerShare")))") }.foregroundStyle(.primary) } }
         }.navigationTitle(account.name)
         .toolbar {
             if let sharing { Button { sharingSheet = true } label: { Image(systemName:sharing.share(kind:"account",entity:accountID) == nil ? "person.crop.circle.badge.plus" : "person.2.fill") }.accessibilityLabel("Share") }
@@ -295,13 +295,13 @@ struct FinanceHolding: View {
                 FinanceHoldingRow(model:model,row:holding)
                 LabeledContent("Cost basis",value:model.money(holding.number("costBasis")))
                 if holding.number("currentPrice") > 0 {
-                    LabeledContent(model.optionMeta(ticker) == nil ? "Share price" : "Premium per share",value:model.money(holding.number("currentPrice")))
+                    LabeledContent(model.optionMeta(ticker) == nil ? "Share price" : "Premium per share",value:model.priceText(holding.number("currentPrice")))
                     FinancePerformance(title:"Today",amount:holding.number("dayChange"),percent:holding.number("dayBase") > 0 ? holding.number("dayChangePercent") : nil)
                     FinancePerformance(title:"Unrealized gain / loss",amount:holding.number("profitLoss"),percent:holding.number("costBasis") > 0 ? holding.number("profitLossPercent") : nil)
                 }
             }
             Section("By account") { ForEach(model.rows("accounts").filter{a in model.scopedHoldings(a.id).contains{$0.text("ticker")==ticker}}) { account in NavigationLink(account.name) { FinanceAccount(model:model,accountID:account.id) } } }
-            Section("Transactions") { ForEach(model.rows("transactions").filter{$0.text("ticker")==ticker}.sorted{$0.text("date")>$1.text("date")}) { row in FinanceNameValue(name:row.text("type").capitalized,detail:row.text("date"),value:"\(row.number("quantity").formatted(.number.precision(.fractionLength(0...8)))) × \(model.money(row.number("pricePerShare")))") } }
+            Section("Transactions") { ForEach(model.rows("transactions").filter{$0.text("ticker")==ticker}.sorted{$0.text("date")>$1.text("date")}) { row in FinanceNameValue(name:row.text("type").capitalized,detail:row.text("date"),value:"\(AmountPrivacy.quantity(row.number("quantity"))) × \(model.priceText(row.number("pricePerShare")))") } }
         }.navigationTitle(model.displayTicker(ticker))
     }
 }

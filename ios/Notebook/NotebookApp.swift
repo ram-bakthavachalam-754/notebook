@@ -50,6 +50,7 @@ final class NotebookAppDelegate: NSObject, UIApplicationDelegate {
                 directory = directory.deletingLastPathComponent().appendingPathComponent("NotebookUITests")
                 if ProcessInfo.processInfo.arguments.contains("--reset-ui-test-data") { try? FileManager.default.removeItem(at:directory) }
                 UserDefaults.standard.set(false,forKey:"notebook-lock")
+                UserDefaults.standard.set(false,forKey:"hide-amounts")
             }
             #endif
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)

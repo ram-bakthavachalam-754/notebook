@@ -98,7 +98,7 @@ struct TickerDetail: View {
                         SiteIcon(host:(info?["website"] as? String).flatMap { URL(string:$0)?.host() }.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "",
                                  name:option?["underlying"] as? String ?? ticker, size:40)
                         VStack(alignment:.leading, spacing:2) {
-                            Text(finance.displayTicker(ticker)).font(MacStyle.titleFont)
+                            Text(finance.displayTicker(ticker)).font(NotebookStyle.titleFont)
                             lede(option).font(.callout).foregroundStyle(.secondary)
                         }
                     }
@@ -148,7 +148,7 @@ struct TickerDetail: View {
         if price > 0 {
             let change = (quote?["change"] as? NSNumber)?.doubleValue
             let pct = (quote?["changePercent"] as? NSNumber)?.doubleValue ?? holding?.number("dayChangePercent") ?? 0
-            Text(((holding?.raw["priceEstimated"] as? Bool ?? false) ? "~" : "") + money(price)).font(MacStyle.figureFont).monospacedDigit()
+            Text(((holding?.raw["priceEstimated"] as? Bool ?? false) ? "~" : "") + money(price)).font(NotebookStyle.figureFont).monospacedDigit()
             Text("\(change.map { signed($0) + " " } ?? "")(\(abs(pct).formatted(.number.precision(.fractionLength(2))))%) today")
                 .foregroundStyle(pct >= 0 ? .green : .red).font(.callout).monospacedDigit()
             if let holding {
@@ -187,7 +187,7 @@ struct TickerDetail: View {
                     let values = history.compactMap { row in (try? Date(row.date + "T12:00:00Z", strategy:.iso8601)).map { ($0, row.value) } }
                     lineChart(values.map { (date:$0.0, price:$0.1) })
                 } else if loadingChart {
-                    RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous).fill(.quaternary.opacity(0.5)).frame(maxWidth:.infinity, maxHeight:.infinity)
+                    RoundedRectangle(cornerRadius:NotebookStyle.tileRadius, style:.continuous).fill(.quaternary.opacity(0.5)).frame(maxWidth:.infinity, maxHeight:.infinity)
                         .accessibilityLabel("Loading the chart")
                 } else if points.isEmpty {
                     Text("No price history available.").foregroundStyle(.secondary).frame(maxWidth:.infinity, maxHeight:.infinity)

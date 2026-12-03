@@ -371,19 +371,19 @@ struct NotebookNews: View {
                     ContentUnavailableView { Label("Headlines on your topics", systemImage:"newspaper") } description: { Text("Follow a few topics and News gathers the latest from Google News, Bing News or Hacker News.") } actions: { Button("Choose topics") { topicsShown = true } }
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 } else if items.isEmpty && (news.loading || !news.loaded) {
-                    HStack { Spacer(); ProgressView("Getting headlines…"); Spacer() }.padding(.top, 60).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    PlaceholderRows(count:5).frame(height:330).listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 } else if items.isEmpty {
                     ContentUnavailableView(scope == .saved ? "Nothing saved" : "No recent headlines", systemImage:"newspaper", description:Text(scope == .saved ? "Save a story to keep it here." : "Pull down to refresh."))
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 } else {
                     if scope == .latest && query.isEmpty { NewsDigest(news:news, agent:notebook.agent).listRowSeparator(.hidden) }
                     ForEach(items) { story in
-                        NavigationLink { NewsReader(news:news, agent:notebook.agent, story:story).background(Color.notebookPaper) } label: { NewsRow(story:story, showTopic:scope == .latest, saved:scope != .saved && news.isSaved(story)) }
+                        NavigationLink { NewsReader(news:news, agent:notebook.agent, story:story) } label: { NewsRow(story:story, showTopic:scope == .latest, saved:scope != .saved && news.isSaved(story)) }
                             .swipeActions { Button(news.isSaved(story) ? "Unsave" : "Save") { news.toggleSaved(story) }.tint(.orange) }
                     }
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).background(Color.notebookPaper)
+            .listStyle(.plain)
             .searchable(text:$query, prompt:"Search headlines")
             .refreshable { await news.refresh(force:true) }
             .navigationTitle("News")

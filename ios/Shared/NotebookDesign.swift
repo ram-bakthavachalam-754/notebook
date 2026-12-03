@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// The Mac app's shared look: page titles, cards, stat tiles and small badges,
-/// so every section reads as one app.
-enum MacStyle {
+/// Notebook's shared look on Mac, iPhone and iPad: page titles, cards, stat
+/// tiles and small badges, so every section reads as one app.
+enum NotebookStyle {
+    #if os(macOS)
     static let pagePadding: CGFloat = 32
+    #else
+    static let pagePadding: CGFloat = 20
+    #endif
     static let readableWidth: CGFloat = 860
     /// Three corner sizes: controls and small badges, tiles and pictures, cards.
     static let controlRadius: CGFloat = 7
@@ -30,6 +34,14 @@ extension Color {
     /// A quiet fill that sits a step above the window background in light and dark.
     static let cardFill = Color.primary.opacity(0.035)
     static let cardStroke = Color.primary.opacity(0.07)
+    #if os(macOS)
+    /// A tile sits a step above the page's background in light and dark.
+    static let homeTile = Color(nsColor:.controlBackgroundColor)
+    static let pageBackground = Color(nsColor:.windowBackgroundColor)
+    #else
+    static let homeTile = Color(uiColor:.secondarySystemGroupedBackground)
+    static let pageBackground = Color(uiColor:.systemGroupedBackground)
+    #endif
 }
 
 /// A large serif title with an optional line under it.
@@ -40,7 +52,7 @@ struct PageHeader<Accessory: View>: View {
     var body: some View {
         HStack(alignment:.firstTextBaseline, spacing:16) {
             VStack(alignment:.leading, spacing:6) {
-                Text(title).font(MacStyle.titleFont).textSelection(.enabled)
+                Text(title).font(NotebookStyle.titleFont).textSelection(.enabled)
                 if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false, vertical:true) }
             }
             Spacer(minLength:0)
@@ -59,8 +71,8 @@ struct CardModifier: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth:.infinity, alignment:.leading)
-            .background(Color.cardFill, in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
+            .background(Color.cardFill, in:RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
     }
 }
 /// A Back link over a page pushed onto a navigation stack, such as a ticker page. The stack's
@@ -76,7 +88,7 @@ struct BackBarModifier: ViewModifier {
                         .buttonStyle(.plain).foregroundStyle(Color.accentColor).keyboardShortcut("[", modifiers:.command).help("Back (⌘[)")
                     Spacer()
                 }
-                .padding(.horizontal, MacStyle.pagePadding).padding(.vertical, 8).background(.background)
+                .padding(.horizontal, NotebookStyle.pagePadding).padding(.vertical, 8).background(.background)
             }
         }
     }
@@ -86,15 +98,15 @@ extension View {
     func backBar() -> some View { modifier(BackBarModifier()) }
     /// A table that's part of a scrolling page: as tall as its rows, scrolled by the page.
     /// A table's rows are as tall as what's in them, so say how tall when it isn't the usual.
-    func pageTable(rows: Int, rowHeight: CGFloat = MacStyle.tableRowHeight) -> some View {
+    func pageTable(rows: Int, rowHeight: CGFloat = NotebookStyle.tableRowHeight) -> some View {
         scrollDisabled(true)
-            .frame(height:MacStyle.tableHeaderHeight + CGFloat(rows) * rowHeight)
-            .clipShape(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
+            .frame(height:NotebookStyle.tableHeaderHeight + CGFloat(rows) * rowHeight)
+            .clipShape(RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:NotebookStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
     }
     /// A page's content column: padded, readable width, pinned to the leading edge.
-    func pageColumn(_ width: CGFloat = MacStyle.readableWidth) -> some View {
-        padding(.horizontal, MacStyle.pagePadding).padding(.vertical, 28).frame(maxWidth:width, alignment:.leading).frame(maxWidth:.infinity, alignment:.leading)
+    func pageColumn(_ width: CGFloat = NotebookStyle.readableWidth) -> some View {
+        padding(.horizontal, NotebookStyle.pagePadding).padding(.vertical, 28).frame(maxWidth:width, alignment:.leading).frame(maxWidth:.infinity, alignment:.leading)
     }
 }
 

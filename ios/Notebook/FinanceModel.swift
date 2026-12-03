@@ -19,6 +19,15 @@ import NotebookCore
     static func quantity(_ value: Double) -> String { shared.hidden ? "•••" : value.formatted(.number.precision(.fractionLength(0...8))) }
 }
 
+/// Shows or hides dollar amounts across Finance (also View ▸ Hide Amounts, ⇧⌘H).
+struct HideAmountsButton: View {
+    var body: some View {
+        let hidden = AmountPrivacy.shared.hidden
+        Button { AmountPrivacy.shared.hidden.toggle() } label: { Label(hidden ? "Show Amounts" : "Hide Amounts", systemImage:hidden ? "eye.slash" : "eye") }
+            .help(hidden ? "Show dollar amounts (⇧⌘H)" : "Hide dollar amounts, for use in public; prices and percentages stay (⇧⌘H)")
+    }
+}
+
 struct FinanceRow: Identifiable {
     var raw: [String:Any]
     var id: String { raw["id"] as? String ?? raw["ticker"] as? String ?? raw["date"] as? String ?? "" }
@@ -219,7 +228,10 @@ struct FinanceDocument: FileDocument {
     func rows(_ field: String, bank: Bool = false) -> [FinanceRow] { ((bank ? spending : portfolio)[field] as? [[String:Any]] ?? []).map { FinanceRow(raw:$0) } }
     var snapshots: [FinanceRow] { (history["snapshots"] as? [[String:Any]] ?? []).map { FinanceRow(raw:$0) }.sorted { $0.id < $1.id } }
     var fullyPriced: Bool { holdings.allSatisfy { $0.number("currentPrice") > 0 } }
-    func money(_ amount: Double) -> String { amount.formatted(.currency(code:"USD")) }
+    /// Balances, values and gains: masked while Hide Amounts is on.
+    func money(_ amount: Double) -> String { AmountPrivacy.amount(amount) }
+    /// A share price, which stays visible.
+    func priceText(_ amount: Double) -> String { amount.formatted(.currency(code:"USD")) }
     func total(_ key: String) -> Double { (summary[key] as? NSNumber)?.doubleValue ?? 0 }
     /// Views ask for these on every redraw, so each is calculated once per reload.
     func scopedHoldings(_ account: String) -> [FinanceRow] {
