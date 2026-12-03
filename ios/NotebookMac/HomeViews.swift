@@ -25,7 +25,7 @@ struct MacHome: View {
     @State private var query = ""
     @State private var question = ""
     private var kid: Bool { model.agent.kidMode }
-    private let columns = [GridItem(.adaptive(minimum:290, maximum:520), spacing:14, alignment:.top)]
+    private let columns = [GridItem(.adaptive(minimum:300), spacing:14, alignment:.top)]
     var body: some View {
         ScrollView {
             VStack(alignment:.leading, spacing:0) {
@@ -33,7 +33,7 @@ struct MacHome: View {
                 if q.isEmpty { tiles } else { HomeSearchResults(model:model, query:q, sections:sections, actions:actions) }
             }
             .padding(.horizontal, MacStyle.pagePadding).padding(.vertical, 26)
-            .frame(maxWidth:1120, alignment:.leading).frame(maxWidth:.infinity)
+            .frame(maxWidth:.infinity, alignment:.leading)
         }
         .background(Color(nsColor:.windowBackgroundColor))
         .searchable(text:$query, prompt:"Search Notebook")

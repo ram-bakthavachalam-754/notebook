@@ -119,7 +119,7 @@ struct MacAgentChat: View {
                 VStack(alignment:.trailing, spacing:6) {
                     if !message.attachments.isEmpty { attachments(message) }
                     if !message.content.isEmpty {
-                        Text(message.content).textSelection(.enabled)
+                        Text(message.content).font(MacStyle.readingFont).lineSpacing(4).textSelection(.enabled)
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .background(Color.accentColor.opacity(0.13), in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
                     }
@@ -131,7 +131,7 @@ struct MacAgentChat: View {
                 VStack(alignment:.leading, spacing:6) {
                     if !message.attachments.isEmpty { attachments(message) }
                     if message.role == "assistant" { AgentProse(blocks:agent.prose(message.content)) }
-                    else { Text(message.content).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth:.infinity, alignment:.leading) }
+                    else { Text(message.content).font(MacStyle.readingFont).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth:.infinity, alignment:.leading) }
                 }
                 .padding(.top, 3)
             }
@@ -152,7 +152,7 @@ struct MacAgentChat: View {
                 }
             }
             TextField("Ask, explore, or get something done…", text:$draft, axis:.vertical)
-                .textFieldStyle(.plain).lineLimit(2...8).onSubmit(send)
+                .textFieldStyle(.plain).font(MacStyle.readingFont).lineLimit(2...8).onSubmit(send)
             HStack(spacing:12) {
                 Button { attaching = true } label: { Image(systemName:"paperclip") }.buttonStyle(.borderless).disabled(agent.busy || documents.importing != nil).help("Attach files. They're saved in Documents.")
                 Toggle("Allow edits", isOn:$allowEdits).toggleStyle(.checkbox).help("Let the agent create and change records").foregroundStyle(.secondary)

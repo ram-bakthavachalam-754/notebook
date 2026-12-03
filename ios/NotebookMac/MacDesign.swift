@@ -17,6 +17,9 @@ enum MacStyle {
     static let headingFont = Font.title.weight(.semibold)
     /// The title of something written (a note, a journal day) is serif, like its text.
     static let contentTitleFont = Font.system(.largeTitle, design:.serif).weight(.semibold)
+    /// Long text meant for reading (a note, the agent's replies) is a step above the system's body size.
+    static let readingSize: CGFloat = 15
+    static let readingFont = Font.system(size:readingSize)
     /// A page's headline number.
     static let figureFont = Font.system(size:34, weight:.semibold)
 }

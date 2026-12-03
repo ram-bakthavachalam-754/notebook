@@ -104,7 +104,8 @@ struct AgentProseText: NSViewRepresentable {
         return out
     }
     static func render(_ blocks: [AgentProseBlock]) -> NSAttributedString {
-        let body = NSFont.preferredFont(forTextStyle:.body)
+        // The size notes are read at, with headings, code and tables in step.
+        let body = NSFont.systemFont(ofSize:MacStyle.readingSize)
         let out = NSMutableAttributedString()
         func append(_ piece: NSMutableAttributedString, _ style: NSParagraphStyle) {
             piece.append(NSAttributedString(string:"\n", attributes:[.font:body]))
@@ -112,15 +113,15 @@ struct AgentProseText: NSViewRepresentable {
             out.append(piece)
         }
         for (index, block) in blocks.enumerated() {
-            let style = NSMutableParagraphStyle(); style.lineSpacing = 4; style.paragraphSpacing = 16
+            let style = NSMutableParagraphStyle(); style.lineSpacing = 5; style.paragraphSpacing = 16
             if index > 0 && blocks[index - 1].kind == "table" { style.paragraphSpacingBefore = 16 }
             switch block.kind {
             case "heading":
                 let font: NSFont
                 switch block.level {
-                case 1: let base = NSFont.systemFont(ofSize:26, weight:.semibold); font = NSFont(descriptor:base.fontDescriptor.withDesign(.serif) ?? base.fontDescriptor, size:26) ?? base
-                case 2: font = NSFont.systemFont(ofSize:NSFont.preferredFont(forTextStyle:.title3).pointSize, weight:.semibold)
-                default: font = NSFont.preferredFont(forTextStyle:.headline)
+                case 1: font = NSFont.systemFont(ofSize:body.pointSize + 7, weight:.semibold)
+                case 2: font = NSFont.systemFont(ofSize:body.pointSize + 3, weight:.semibold)
+                default: font = NSFont.systemFont(ofSize:body.pointSize, weight:.semibold)
                 }
                 style.paragraphSpacingBefore = index == 0 ? 0 : max(style.paragraphSpacingBefore, 14); style.paragraphSpacing = 10
                 append(inline(block.content, font:font), style)
@@ -136,7 +137,7 @@ struct AgentProseText: NSViewRepresentable {
                 style.textBlocks = [textBlock]; style.paragraphSpacing = 0
                 let piece = NSMutableAttributedString()
                 if !block.language.isEmpty { piece.append(NSAttributedString(string:block.language + "\n", attributes:[.font:NSFont.preferredFont(forTextStyle:.caption2), .foregroundColor:NSColor.secondaryLabelColor])) }
-                piece.append(NSAttributedString(string:block.content, attributes:[.font:NSFont.monospacedSystemFont(ofSize:NSFont.preferredFont(forTextStyle:.callout).pointSize, weight:.regular), .foregroundColor:NSColor.labelColor]))
+                piece.append(NSAttributedString(string:block.content, attributes:[.font:NSFont.monospacedSystemFont(ofSize:body.pointSize - 2, weight:.regular), .foregroundColor:NSColor.labelColor]))
                 append(piece, style)
             case "quote":
                 let textBlock = Self.block()
@@ -160,8 +161,8 @@ struct AgentProseText: NSViewRepresentable {
                         cellBlock.setWidth(10, type:.absoluteValueType, for:.padding)
                         cellBlock.setWidth(1, type:.absoluteValueType, for:.border, edge:.maxY); cellBlock.setBorderColor(.separatorColor, for:.maxY)
                         if rowIndex == 0 { cellBlock.backgroundColor = paper }
-                        let cellStyle = NSMutableParagraphStyle(); cellStyle.lineSpacing = 4; cellStyle.textBlocks = [cellBlock]
-                        let font = NSFont.systemFont(ofSize:NSFont.preferredFont(forTextStyle:.callout).pointSize, weight:rowIndex == 0 ? .semibold : .regular)
+                        let cellStyle = NSMutableParagraphStyle(); cellStyle.lineSpacing = 5; cellStyle.textBlocks = [cellBlock]
+                        let font = NSFont.systemFont(ofSize:body.pointSize - 1, weight:rowIndex == 0 ? .semibold : .regular)
                         append(inline(cell, font:font), cellStyle)
                     }
                 }
