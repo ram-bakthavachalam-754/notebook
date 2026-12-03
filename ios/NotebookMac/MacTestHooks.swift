@@ -72,8 +72,16 @@ import WebKit
         // --show-sheet transaction|option|account: open that editor in its own window (for --snapshot).
         if let i = args.firstIndex(of:"--show-sheet"), i + 1 < args.count {
             let option = FinanceRow(raw:["ticker":"AAPL261218C00250000", "quantity":2, "pricePerShare":3.2])
-            let view: AnyView = args[i + 1] == "account" ? AnyView(AccountEditor(finance:finance, row:FinanceRow(raw:[:]))) : AnyView(TransactionEditor(finance:finance, row:args[i + 1] == "option" ? option : FinanceRow(raw:[:])))
-            let window = NSWindow(contentViewController:NSHostingController(rootView:view)); window.title = "Sheet"; window.makeKeyAndOrderFront(nil)
+            // Also: accounts (the all-accounts table), ticker:<SYMBOL>, placeholder (loading rows), settings:<tab>.
+            let what = args[i + 1]
+            let view: AnyView
+            if what == "account" { view = AnyView(AccountEditor(finance:finance, row:FinanceRow(raw:[:]))) }
+            else if what == "accounts" { view = AnyView(FinanceAccountsTable(finance:finance, openAccount:{ _ in }).frame(width:900, height:520)) }
+            else if what.hasPrefix("ticker:") { view = AnyView(NavigationStack { TickerDetail(finance:finance, ticker:String(what.dropFirst(7)), openAccount:{ _ in }, trading:model.trading) }.frame(width:900, height:1100)) }
+            else if what == "placeholder" { view = AnyView(PlaceholderRows().frame(width:320, height:520)) }
+            else if what.hasPrefix("settings:") { MacSettings.show(String(what.dropFirst(9))); view = AnyView(MacSettings(model:model)) }
+            else { view = AnyView(TransactionEditor(finance:finance, row:what == "option" ? option : FinanceRow(raw:[:]))) }
+            let window = NSWindow(contentViewController:NSHostingController(rootView:view)); window.title = "Sheet"; window.identifier = NSUserInterfaceItemIdentifier("Sheet"); window.makeKeyAndOrderFront(nil)
         }
         // --teleprompter: start the teleprompter on a sample script (for --snapshot).
         if args.contains("--teleprompter") { Task { try? await Task.sleep(for:.seconds(1)); MacTeleprompter.shared.start(title:"Demo", html:"<h2>Welcome</h2><p>Thanks for joining today. In the next few minutes I'll walk through what's new in Notebook, starting with the Mac app.</p><ul><li>Notes, journal and finance in one place</li><li>An agent that works from your own data</li></ul><p>Let's get started.</p>") } }
@@ -86,13 +94,6 @@ import WebKit
         // --test-news <png>: follow topics, fetch live headlines, save one, read and
         // summarize an article with NOTEBOOK_TEST_AGENT_URL's model, draw the list, quit.
         if let i = args.firstIndex(of:"--test-news"), i + 1 < args.count { Task { await testNews(args, i, model:model, finance:finance) } }
-        // --render-accounts <png>: draw the all-accounts table with current prices, quit.
-        if let i = args.firstIndex(of:"--render-accounts"), i + 1 < args.count { Task {
-            await finance.refreshPrices()
-            let renderer = ImageRenderer(content:FinanceAccountsTable(finance:finance, openAccount:{ _ in }).page.padding(24).frame(width:1000).background(Color.white)); renderer.scale = 1
-            if let image = renderer.nsImage, let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data:tiff)?.representation(using:.png, properties:[:]) { try? png.write(to:URL(fileURLWithPath:args[i + 1])) }
-            exit(0)
-        } }
         if args.contains("--print-finance") { Task { await printFinance(args, 0, model:model, finance:finance) } }
     }
     private static func testLinks(_ args: [String], _ i: Int, model: NotebookModel, finance: FinanceModel) async {
@@ -384,7 +385,7 @@ import WebKit
     /// An app may capture its own windows without Screen Recording permission.
     /// Web views draw out of process, so each is snapshotted and drawn over its place.
     private static func snapshot(_ path: String) async {
-        guard let window = NSApp.windows.first(where: { $0.title == "Sheet" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }), let content = window.contentView else { print("snapshot: no window"); return }
+        guard let window = NSApp.windows.first(where: { $0.title == "Sheet" || $0.identifier?.rawValue == "Sheet" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }), let content = window.contentView else { print("snapshot: no window"); return }
         guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { print("snapshot: capture failed"); return }
         let scale = CGFloat(image.width) / window.frame.width
         let rep = NSBitmapImageRep(cgImage:image)

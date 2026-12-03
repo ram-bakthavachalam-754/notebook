@@ -20,9 +20,11 @@ struct MacAgentThreads: View {
         .navigationTitle(agent.kidMode ? "Ask" : "Agent")
         .navigationSplitViewColumnWidth(min:220, ideal:260)
         .toolbar {
-            Button { agent.newChat() } label: { Label(agent.kidMode ? "New Question" : "New Conversation", systemImage:"square.and.pencil") }.disabled(agent.busy).help(agent.kidMode ? "New question" : "New conversation")
-            Button(role:.destructive) { deleting = agent.threads.first { $0.id == agent.selected } } label: { Label("Delete Conversation", systemImage:"trash") }
-                .disabled(agent.selected == nil || agent.busy).help("Delete this conversation (⌫)")
+            // Delete is a slip away from New, so they're kept apart.
+            ToolbarItem { Button(role:.destructive) { deleting = agent.threads.first { $0.id == agent.selected } } label: { Label("Delete Conversation", systemImage:"trash") }
+                .disabled(agent.selected == nil || agent.busy).help("Delete this conversation (⌫)") }
+            if #available(macOS 26.0, *) { ToolbarSpacer(.fixed) }
+            ToolbarItem { Button { agent.newChat() } label: { Label(agent.kidMode ? "New Question" : "New Conversation", systemImage:"square.and.pencil") }.disabled(agent.busy).help(agent.kidMode ? "New question" : "New conversation") }
         }
         .onAppear { agent.reload() }
     }

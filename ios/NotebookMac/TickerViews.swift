@@ -13,6 +13,11 @@ struct TickerLink: Hashable { let ticker: String }
 /// position, one chart (the market price, or your value), where you hold it
 /// and what you did, key numbers, technicals, Trading's alerts and watchlist,
 /// recent news, what the business is, and research links.
+/// An account's position in one stock, for the ticker page's table.
+private struct AccountLine: Identifiable {
+    let id: Int, account: String?, name: String, shares: Double, cost: Double, value: Double, gain: Double, priced: Bool
+}
+
 struct TickerDetail: View {
     @ObservedObject var finance: FinanceModel
     let ticker: String
@@ -25,6 +30,8 @@ struct TickerDetail: View {
     @State private var headlines: [[String:String]] = []
     @State private var info: [String:Any]?
     @State private var loadingInfo = true
+    @State private var accountOrder = [KeyPathComparator(\AccountLine.value, order:.reverse)]
+    @State private var selectedAccountLine: Int?
     @State private var range = "1y"
     @State private var mode = "price"
     @State private var points: [(date: Date, price: Double)] = []
@@ -87,7 +94,8 @@ struct TickerDetail: View {
         return VStack(alignment:.leading, spacing:22) {
                 VStack(alignment:.leading, spacing:6) {
                     HStack(spacing:12) {
-                        Monogram(text:option?["underlying"] as? String ?? ticker, tint:Monogram.tint(for:option?["underlying"] as? String ?? ticker), size:40)
+                        SiteIcon(host:(info?["website"] as? String).flatMap { URL(string:$0)?.host() }.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "",
+                                 name:option?["underlying"] as? String ?? ticker, size:40)
                         VStack(alignment:.leading, spacing:2) {
                             Text(finance.displayTicker(ticker)).font(MacStyle.titleFont)
                             lede(option).font(.callout).foregroundStyle(.secondary)
@@ -215,24 +223,32 @@ struct TickerDetail: View {
                     Text("Accounts").font(.headline)
                 }
                 if current == "accounts" {
-                    Grid(alignment:.trailing, horizontalSpacing:18, verticalSpacing:8) {
-                        GridRow { Text("Account").gridColumnAlignment(.leading); Text("Shares"); Text("Avg cost"); Text("Value"); Text("All time") }.font(.caption).foregroundStyle(.secondary)
-                        Divider()
-                        // Every row has the same ticker, so rows are identified by position,
-                        // whatever form the account ids take.
-                        ForEach(Array(byAccount.enumerated()), id:\.offset) { _, h in
-                            let account = h.raw["account"] as? [String:Any] ?? [:]
-                            GridRow {
-                                Button { if let id = account["id"].map({ "\($0)" }) { openAccount(id) } } label: { Text(account["name"] as? String ?? "Account") }.buttonStyle(.link).gridColumnAlignment(.leading)
-                                Text(shares(h.number("totalShares")))
-                                Text(money(h.number("avgCostBasis"))).foregroundStyle(.secondary)
-                                Text(h.number("currentPrice") > 0 ? money(h.number("currentValue")) : "—")
-                                Text(h.number("currentPrice") > 0 ? signed(h.number("profitLoss")) : "—").foregroundStyle(h.number("currentPrice") == 0 ? Color.secondary : h.number("profitLoss") >= 0 ? .green : .red)
-                            }
-                            .monospacedDigit().lineLimit(1)
+                    // Every row has the same ticker, so rows are identified by position,
+                    // whatever form the account ids take.
+                    let lines = byAccount.enumerated().map { index, h -> AccountLine in
+                        let account = h.raw["account"] as? [String:Any] ?? [:]
+                        return AccountLine(id:index, account:account["id"].map { "\($0)" }, name:account["name"] as? String ?? "Account", shares:h.number("totalShares"),
+                                           cost:h.number("avgCostBasis"), value:h.number("currentValue"), gain:h.number("profitLoss"), priced:h.number("currentPrice") > 0)
+                    }.sorted(using:accountOrder)
+                    Table(lines, selection:$selectedAccountLine, sortOrder:$accountOrder) {
+                        TableColumn("Account", value:\.name) { line in
+                            Button { if let id = line.account { openAccount(id) } } label: { Text(line.name).frame(height:20) }.buttonStyle(.link)
                         }
+                        .width(min:120, ideal:220)
+                        TableColumn("Shares", value:\.shares) { line in Text(shares(line.shares)).monospacedDigit() }.width(min:60, ideal:90).alignment(.trailing)
+                        TableColumn("Avg cost", value:\.cost) { line in Text(money(line.cost)).monospacedDigit().foregroundStyle(.secondary) }.width(min:70, ideal:100).alignment(.trailing)
+                        TableColumn("Value", value:\.value) { line in Text(line.priced ? money(line.value) : "—").monospacedDigit() }.width(min:80, ideal:110).alignment(.trailing)
+                        TableColumn("All time", value:\.gain) { line in
+                            Text(line.priced ? signed(line.gain) : "—").monospacedDigit().foregroundStyle(line.priced ? Color.gain(line.gain) : .secondary)
+                        }
+                        .width(min:80, ideal:110).alignment(.trailing)
                     }
-                    .fixedSize(horizontal:false, vertical:true)
+                    .contextMenu(forSelectionType:Int.self) { ids in
+                        if let line = lines.first(where: { ids.contains($0.id) }), let id = line.account { Button("Open \(line.name)") { openAccount(id) } }
+                    } primaryAction: { ids in
+                        if let id = lines.first(where: { ids.contains($0.id) })?.account { openAccount(id) }
+                    }
+                    .pageTable(rows:lines.count)
                 } else {
                     let names = Dictionary(uniqueKeysWithValues:finance.rows("accounts").map { ($0.id, $0.name) })
                     ForEach(transactions) { t in

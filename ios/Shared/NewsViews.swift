@@ -212,7 +212,8 @@ private struct FlowChips: View {
         .padding(.vertical, 4)
     }
 }
-private struct FlowLayout: Layout {
+/// Lays views out in rows, wrapping when a row is full (topic chips, tags).
+struct FlowLayout: Layout {
     var spacing: CGFloat
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(proposal.width ?? 400, subviews)

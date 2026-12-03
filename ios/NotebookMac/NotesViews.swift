@@ -201,14 +201,55 @@ struct NoteDetail: View {
     }
 }
 
-/// Tags typed as a comma-separated line, with a tag symbol in front.
+/// Tags as chips, each with a button to remove it, and a field to add more
+/// (Return or a comma adds one; Delete in the empty field removes the last).
+/// `tags` stays the comma-separated line the pages save from, and includes
+/// whatever is still being typed, so leaving the page never drops it.
 struct TagField: View {
     @Binding var tags: String
     let onCommit: () -> Void
+    @State private var chips: [String]
+    @State private var draft = ""
+    @Environment(\.isEnabled) private var enabled
+    init(tags: Binding<String>, onCommit: @escaping () -> Void) {
+        _tags = tags; self.onCommit = onCommit
+        _chips = State(initialValue:Self.parse(tags.wrappedValue))
+    }
+    static func parse(_ text: String) -> [String] {
+        text.split(separator:",").map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }.reduce(into:[String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
     var body: some View {
-        HStack(spacing:6) {
-            Image(systemName:"tag").font(.caption).foregroundStyle(.tertiary)
-            TextField("Add tags", text:$tags).textFieldStyle(.plain).font(.callout).foregroundStyle(.secondary).onSubmit(onCommit)
+        FlowLayout(spacing:6) {
+            Image(systemName:"tag").font(.caption).foregroundStyle(.tertiary).frame(height:22).accessibilityHidden(true)
+            ForEach(chips, id:\.self) { tag in
+                HStack(spacing:4) {
+                    Text(tag).lineLimit(1)
+                    if enabled {
+                        Button { chips.removeAll { $0 == tag }; changed() } label: { Image(systemName:"xmark").font(.caption2.weight(.bold)) }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).help("Remove “\(tag)”").accessibilityLabel("Remove tag \(tag)")
+                    }
+                }
+                .font(.callout).padding(.horizontal, 8).frame(height:22)
+                .background(Color.primary.opacity(0.07), in:Capsule())
+            }
+            if enabled || chips.isEmpty {
+                TextField(chips.isEmpty ? "Add tags" : "Add tag", text:$draft).textFieldStyle(.plain).font(.callout).frame(width:120, height:22)
+                    .onSubmit(add)
+                    .onChange(of:draft) { _, value in if value.contains(",") { add() } else { sync() } }
+                    .onKeyPress(.delete) {
+                        guard draft.isEmpty, !chips.isEmpty else { return .ignored }
+                        chips.removeLast(); changed(); return .handled
+                    }
+            }
         }
     }
+    private func sync() {
+        let typing = draft.trimmingCharacters(in:.whitespaces)
+        tags = (chips + (typing.isEmpty || chips.contains(typing) ? [] : [typing])).joined(separator:", ")
+    }
+    private func add() {
+        for tag in Self.parse(draft) where !chips.contains(tag) { chips.append(tag) }
+        draft = ""; changed()
+    }
+    private func changed() { sync(); onCommit() }
 }

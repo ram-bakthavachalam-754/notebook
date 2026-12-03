@@ -74,6 +74,8 @@ struct LinksList: View {
     @ObservedObject var links: LinksModel
     @ObservedObject var sharing: SharingModel
     let scope: String
+    /// Off for a child: their Mac doesn't ask sites for icons.
+    var fetchIcons = true
     @State private var address = ""
     @State private var query = ""
     @State private var adding = false
@@ -111,7 +113,7 @@ struct LinksList: View {
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
             List {
                 ForEach(items) { link in
-                    LinkRow(link:link, collection:scope == allLinks ? links.collections.first { $0.id == link.collection }?.name : nil)
+                    LinkRow(link:link, collection:scope == allLinks ? links.collections.first { $0.id == link.collection }?.name : nil, fetchIcon:fetchIcons && !link.sharedWithMe)
                         .contentShape(Rectangle())
                         .onTapGesture(count:2) { open(link) }
                         .contextMenu { menu(link) }
@@ -173,10 +175,12 @@ struct LinksList: View {
 private struct LinkRow: View {
     let link: LinkItem
     let collection: String?
+    /// Whether to ask the site for its icon.
+    var fetchIcon = true
     var body: some View {
         HStack(alignment:.top, spacing:12) {
             let labels = link.site.split(separator:"."), name = labels.count >= 2 ? String(labels[labels.count - 2]) : link.site
-            Monogram(text:name, tint:Monogram.tint(for:name), size:34)
+            SiteIcon(host:link.host, name:name, size:34, fetch:fetchIcon)
             VStack(alignment:.leading, spacing:3) {
                 Text(link.title).font(.system(.body, weight:.semibold)).lineLimit(2)
                 HStack(spacing:5) {

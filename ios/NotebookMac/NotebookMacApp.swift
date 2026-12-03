@@ -336,7 +336,7 @@ struct MacRoot: View {
                 NewsReader(news:model.news, agent:model.agent, story:story).id(story.url)
             } else { NewsEmptyDetail(news:model.news) }
         } else if section == .links {
-            LinksList(links:model.links, sharing:model.sharing, scope:selectedCollection ?? allLinks).id(selectedCollection ?? allLinks)
+            LinksList(links:model.links, sharing:model.sharing, scope:selectedCollection ?? allLinks, fetchIcons:!kid).id(selectedCollection ?? allLinks)
         } else if section == .agent {
             if kid { KidAsk(agent:model.agent, documents:model.documents) }
             else { MacAgentChat(notebook:model, agent:model.agent, documents:model.documents) }

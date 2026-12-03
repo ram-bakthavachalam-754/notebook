@@ -74,6 +74,22 @@ public final class AgentWebTransport: @unchecked Sendable {
     /// `truncate` returns the first `maxBytes` of a longer page instead of
     /// failing, for callers that only need its head (a link's title).
     public func read(_ address: String, maxBytes: Int, duckDuckGo: Bool = false, truncate: Bool = false) async throws -> AgentWebDocument {
+        let loaded = try await load(address, maxBytes:maxBytes, duckDuckGo:duckDuckGo, truncate:truncate, accept:"application/json, text/html, text/plain;q=0.9", refusal:"This URL is not an HTML or text page.") { contentType in
+            let readable = contentType.range(of:"^(?:text/(?:html|plain|markdown)|application/(?:json|xhtml\\+xml))\\b",options:[.regularExpression,.caseInsensitive]) != nil
+            let apiJSON = duckDuckGo && contentType.range(of:"^application/(?:x-)?javascript\\b",options:[.regularExpression,.caseInsensitive]) != nil
+            return readable || apiJSON
+        }
+        return AgentWebDocument(url:loaded.url,contentType:loaded.contentType,body:String(data:loaded.data,encoding:.utf8) ?? String(decoding:loaded.data,as:UTF8.self))
+    }
+    /// A small picture (a site's icon) from a public address, under the same
+    /// rules as `read`: public hosts only, every redirect checked, no cookies.
+    /// Bitmap formats only; SVG is refused because it can carry scripts and links.
+    public func readImage(_ address: String, maxBytes: Int) async throws -> Data {
+        try await load(address, maxBytes:maxBytes, duckDuckGo:false, truncate:false, accept:"image/png, image/x-icon, image/*;q=0.8", refusal:"This URL is not a picture.") { contentType in
+            contentType.range(of:"^image/(?:png|jpeg|gif|webp|x-icon|vnd\\.microsoft\\.icon)\\b",options:[.regularExpression,.caseInsensitive]) != nil
+        }.data
+    }
+    private func load(_ address: String, maxBytes: Int, duckDuckGo: Bool, truncate: Bool, accept: String, refusal: String, allowed: (String) -> Bool) async throws -> (url: String, contentType: String, data: Data) {
         guard (1...2 * 1024 * 1024).contains(maxBytes) else { throw NotebookError.message("Invalid web response size limit.") }
         var address = address
         for redirect in 0...5 {
@@ -83,7 +99,7 @@ public final class AgentWebTransport: @unchecked Sendable {
             try await Task.detached(priority:.userInitiated) { try Self.validateDNS(host) }.value
             try Task.checkCancellation()
             var request = URLRequest(url:url); request.httpMethod = "GET"
-            request.setValue("application/json, text/html, text/plain;q=0.9",forHTTPHeaderField:"Accept")
+            request.setValue(accept,forHTTPHeaderField:"Accept")
             request.setValue("Notebook/0.2 (Agent web reader)",forHTTPHeaderField:"User-Agent")
             let (bytes, response) = try await session.bytes(for:request)
             try Task.checkCancellation()
@@ -94,9 +110,7 @@ public final class AgentWebTransport: @unchecked Sendable {
             }
             guard response.statusCode == 200 else { throw NotebookError.message("Website returned HTTP \(response.statusCode).") }
             let contentType = response.value(forHTTPHeaderField:"Content-Type") ?? ""
-            let readable = contentType.range(of:"^(?:text/(?:html|plain|markdown)|application/(?:json|xhtml\\+xml))\\b",options:[.regularExpression,.caseInsensitive]) != nil
-            let apiJSON = duckDuckGo && contentType.range(of:"^application/(?:x-)?javascript\\b",options:[.regularExpression,.caseInsensitive]) != nil
-            guard readable || apiJSON else { throw NotebookError.message("This URL is not an HTML or text page.") }
+            guard allowed(contentType) else { throw NotebookError.message(refusal) }
             guard truncate || response.expectedContentLength <= maxBytes else { throw NotebookError.message("This page is too large to read.") }
             var data = Data(); data.reserveCapacity(min(maxBytes,max(0,Int(response.expectedContentLength))))
             for try await byte in bytes {
@@ -104,7 +118,7 @@ public final class AgentWebTransport: @unchecked Sendable {
                 guard data.count < maxBytes else { if truncate { break }; throw NotebookError.message("This page is too large to read.") }
                 data.append(byte)
             }
-            return AgentWebDocument(url:url.absoluteString,contentType:contentType,body:String(data:data,encoding:.utf8) ?? String(decoding:data,as:UTF8.self))
+            return (url.absoluteString, contentType, data)
         }
         throw NotebookError.message("This website redirected too many times.")
     }

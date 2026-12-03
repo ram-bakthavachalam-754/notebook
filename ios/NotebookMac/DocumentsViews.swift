@@ -76,7 +76,7 @@ struct MacDocumentDetail: View {
                 }
                 SectionBlock("Notes") {
                     VStack(alignment:.leading, spacing:10) {
-                        TextEditor(text:$notes).font(.body).frame(minHeight:70).scrollContentBackground(.hidden)
+                        TextField("Add notes", text:$notes, axis:.vertical).textFieldStyle(.plain).font(.body).lineLimit(3...12)
                         Divider()
                         TagField(tags:$tags, onCommit:save)
                     }

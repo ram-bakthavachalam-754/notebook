@@ -107,12 +107,14 @@ struct MacSettings: View {
     var body: some View {
         TabView(selection:$tab) {
             Form {
-                Toggle("Require Touch ID or your Mac password", isOn:Binding(get:{ model.lockEnabled }, set:{ enabled in Task { await model.setProtection(enabled) } }))
-                Picker("Lock after", selection:$minutes) { ForEach(MacLockSettings.choices, id:\.self) { Text("\($0) minute\($0 == 1 ? "" : "s") of inactivity").tag($0) } }
-                    .disabled(!model.lockEnabled)
-                    .onChange(of:minutes) { _, value in MacLockSettings.minutes = value }
-                Text("Notebook also locks when your Mac sleeps or locks its screen, and when you press ⌘L. This keeps others from opening Notebook; it doesn't encrypt the files on disk.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Section {
+                    Toggle("Require Touch ID or your Mac password", isOn:Binding(get:{ model.lockEnabled }, set:{ enabled in Task { await model.setProtection(enabled) } }))
+                    Picker("Lock after", selection:$minutes) { ForEach(MacLockSettings.choices, id:\.self) { Text("\($0) minute\($0 == 1 ? "" : "s") of inactivity").tag($0) } }
+                        .disabled(!model.lockEnabled)
+                        .onChange(of:minutes) { _, value in MacLockSettings.minutes = value }
+                } footer: {
+                    Text("Notebook also locks when your Mac sleeps or locks its screen, and when you press ⌘L. This keeps others from opening Notebook; it doesn't encrypt the files on disk.")
+                }
             }
             .tabItem { Label("Privacy", systemImage:"lock") }.tag("privacy")
             MacSyncSettings(model:model)

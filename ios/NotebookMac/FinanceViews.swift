@@ -309,7 +309,7 @@ struct FinanceDetail: View {
 }
 
 /// Accounts table columns; each header sorts by its column.
-private enum AccountSort: String { case name, value, cash, gain, gainPercent, today }
+private enum AccountSort: String { case name, value, cash, gain, gainPercent, today, todayPercent }
 
 /// Every account side by side: value, cash, gain/loss and today's change, with a totals row.
 struct FinanceAccountsTable: View {
@@ -317,8 +317,12 @@ struct FinanceAccountsTable: View {
     let openAccount: (String) -> Void
     @AppStorage("finance-accounts-sort") private var sortKey = AccountSort.value.rawValue
     @AppStorage("finance-accounts-ascending") private var ascending = false
+    @State private var order: [KeyPathComparator<Line>] = []
+    @State private var selection: String?
+    private static let totalID = "total"
     private struct Line: Identifiable {
         let id: String, name: String, type: String, value: Double, cash: Double, gain: Double, gainPercent: Double, today: Double, todayPercent: Double, priced: Bool
+        var total: Bool { id == FinanceAccountsTable.totalID }
     }
     private func line(_ account: FinanceRow) -> Line {
         let s = finance.accountSummary(account.id)
@@ -330,7 +334,7 @@ struct FinanceAccountsTable: View {
         ScrollView { page.pageColumn(1000) }
             .navigationTitle("All Accounts")
     }
-    /// The page without its scroll view, so it can also be rendered to an image.
+    /// The page without its scroll view.
     var page: some View {
         let lines = sorted(finance.rows("accounts").map(line))
         return VStack(alignment:.leading, spacing:24) {
@@ -339,78 +343,76 @@ struct FinanceAccountsTable: View {
                 Text("All Accounts").font(MacStyle.titleFont)
             }
             if lines.isEmpty { Text("No accounts yet.").foregroundStyle(.secondary).card() }
-            else { table(lines).card(padding:16) }
+            else { table(lines) }
         }
     }
+    /// The accounts in the chosen order, then a Total row that stays last.
     private func table(_ lines: [Line]) -> some View {
-        let priced = finance.fullyPriced
-        return Grid(alignment:.trailing, horizontalSpacing:18, verticalSpacing:0) {
-            GridRow {
-                header("Account", .name).gridColumnAlignment(.leading); header("Total value", .value); header("Cash", .cash)
-                header("Gain/Loss", .gain); header("Gain %", .gainPercent); header("Today", .today)
-            }
-            .padding(.bottom, 8)
-            ForEach(lines) { l in
-                Divider().gridCellUnsizedAxes(.horizontal)
-                row(l).monospacedDigit().padding(.vertical, 9)
-            }
-            Divider().gridCellUnsizedAxes(.horizontal)
-            GridRow {
-                Text("Total").gridColumnAlignment(.leading)
-                Text(money(finance.total("totalValue") - finance.total("realEstateValue")))
-                Text(money(finance.total("cash")))
-                change(finance.total("totalPL"), known:priced)
-                Text(priced ? percent(finance.total("totalPLPercent")) : "—").foregroundStyle(priced ? Color.gain(finance.total("totalPL")) : .secondary)
-                todayCell(finance.total("totalDayChange"), finance.total("totalDayChangePercent"), known:priced)
-            }
-            .fontWeight(.semibold).monospacedDigit().padding(.vertical, 9)
-        }
-    }
-    private func row(_ l: Line) -> some View {
-        GridRow {
-            Button { openAccount(l.id) } label: {
-                HStack(spacing:9) {
-                    Text(l.name).font(.body.weight(.semibold)).foregroundStyle(.link).lineLimit(1)
-                    if typeLabel(l.type).caseInsensitiveCompare(l.name) != .orderedSame { Text(typeLabel(l.type)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+        let total = Line(id:Self.totalID, name:"Total", type:"", value:finance.total("totalValue") - finance.total("realEstateValue"), cash:finance.total("cash"), gain:finance.total("totalPL"),
+                         gainPercent:finance.total("totalPLPercent"), today:finance.total("totalDayChange"), todayPercent:finance.total("totalDayChangePercent"), priced:finance.fullyPriced)
+        return Table(lines + [total], selection:$selection, sortOrder:$order) {
+            TableColumn("Account", value:\.name) { l in
+                if l.total { Text(l.name).fontWeight(.semibold).frame(height:20) }
+                else {
+                    Button { openAccount(l.id) } label: {
+                        HStack(spacing:8) {
+                            Text(l.name).fontWeight(.semibold).foregroundStyle(.link).lineLimit(1)
+                            if typeLabel(l.type).caseInsensitiveCompare(l.name) != .orderedSame { Text(typeLabel(l.type)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        .frame(height:20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("Open \(l.name)")
                 }
-                .frame(maxWidth:.infinity, alignment:.leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Open \(l.name)").gridColumnAlignment(.leading)
-            Text(money(l.value)).fontWeight(.medium)
-            Text(money(l.cash)).foregroundStyle(.secondary)
-            change(l.gain, known:l.priced)
-            Text(l.priced ? percent(l.gainPercent) : "—").foregroundStyle(l.priced ? Color.gain(l.gain) : .secondary)
-            todayCell(l.today, l.todayPercent, known:l.priced)
+            .width(min:130, ideal:170)
+            TableColumn("Total value", value:\.value) { l in Text(money(l.value)).monospacedDigit().fontWeight(l.total ? .semibold : .medium) }.width(min:80, ideal:100).alignment(.trailing)
+            TableColumn("Cash", value:\.cash) { l in Text(money(l.cash)).monospacedDigit().fontWeight(l.total ? .semibold : .regular).foregroundStyle(l.total ? .primary : .secondary) }.width(min:70, ideal:90).alignment(.trailing)
+            TableColumn("Gain/Loss", value:\.gain) { l in change(l.gain, known:l.priced).fontWeight(l.total ? .semibold : .regular) }.width(min:76, ideal:96).alignment(.trailing)
+            TableColumn("Gain %", value:\.gainPercent) { l in
+                Text(l.priced ? percent(l.gainPercent) : "—").monospacedDigit().fontWeight(l.total ? .semibold : .regular).foregroundStyle(l.priced ? Color.gain(l.gain) : .secondary)
+            }
+            .width(min:56, ideal:66).alignment(.trailing)
+            TableColumn("Today", value:\.today) { l in change(l.today, known:l.priced).fontWeight(l.total ? .semibold : .regular) }.width(min:70, ideal:90).alignment(.trailing)
+            TableColumn("Today %", value:\.todayPercent) { l in
+                Text(l.priced ? percent(l.todayPercent) : "—").monospacedDigit().fontWeight(l.total ? .semibold : .regular).foregroundStyle(l.priced ? Color.gain(l.today) : .secondary)
+            }
+            .width(min:56, ideal:66).alignment(.trailing)
         }
+        .contextMenu(forSelectionType:String.self) { ids in
+            if let l = lines.first(where: { ids.contains($0.id) }) { Button("Open \(l.name)") { openAccount(l.id) } }
+        } primaryAction: { ids in
+            if let l = lines.first(where: { ids.contains($0.id) }) { openAccount(l.id) }
+        }
+        .onAppear { order = [Self.comparator(AccountSort(rawValue:sortKey) ?? .value, ascending:ascending)] }
+        .onChange(of:order) { _, order in
+            guard let first = order.first, let key = Self.sortColumns.first(where: { $0.path == first.keyPath })?.key else { return }
+            sortKey = key.rawValue; ascending = first.order == .forward
+        }
+        .pageTable(rows:lines.count + 1)
     }
     private func change(_ value: Double, known: Bool) -> some View {
-        Text(known ? signed(value) : "—").foregroundStyle(known ? Color.gain(value) : .secondary)
+        Text(known ? signed(value) : "—").monospacedDigit().foregroundStyle(known ? Color.gain(value) : .secondary)
     }
-    private func todayCell(_ value: Double, _ pct: Double, known: Bool) -> some View {
-        VStack(alignment:.trailing, spacing:1) {
-            change(value, known:known)
-            if known { Text(percent(pct)).font(.caption).foregroundStyle(Color.gain(value).opacity(0.8)) }
+    private static let sortColumns: [(key: AccountSort, path: PartialKeyPath<Line>)] = [
+        (.name, \Line.name), (.value, \Line.value), (.cash, \Line.cash), (.gain, \Line.gain), (.gainPercent, \Line.gainPercent), (.today, \Line.today), (.todayPercent, \Line.todayPercent)]
+    private static func comparator(_ key: AccountSort, ascending: Bool) -> KeyPathComparator<Line> {
+        let order: SortOrder = ascending ? .forward : .reverse
+        switch key {
+        case .name: return KeyPathComparator(\Line.name, order:order)
+        case .value: return KeyPathComparator(\Line.value, order:order)
+        case .cash: return KeyPathComparator(\Line.cash, order:order)
+        case .gain: return KeyPathComparator(\Line.gain, order:order)
+        case .gainPercent: return KeyPathComparator(\Line.gainPercent, order:order)
+        case .today: return KeyPathComparator(\Line.today, order:order)
+        case .todayPercent: return KeyPathComparator(\Line.todayPercent, order:order)
         }
-    }
-    private func header(_ title: String, _ key: AccountSort) -> some View {
-        Button {
-            if sortKey == key.rawValue { ascending.toggle() } else { sortKey = key.rawValue; ascending = key == .name }
-        } label: {
-            HStack(spacing:3) {
-                Text(title)
-                if sortKey == key.rawValue { Image(systemName:ascending ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)) }
-            }
-            .font(.caption.weight(.semibold)).foregroundStyle(sortKey == key.rawValue ? .primary : .secondary)
-        }
-        .buttonStyle(.plain).help("Sort by \(title.lowercased())")
     }
     private func sorted(_ lines: [Line]) -> [Line] {
         let key = AccountSort(rawValue:sortKey) ?? .value
         if key == .name {
             return lines.sorted { let order = $0.name.localizedStandardCompare($1.name); return ascending ? order == .orderedAscending : order == .orderedDescending }
         }
-        let field: (Line) -> Double = switch key { case .cash: \.cash; case .gain: \.gain; case .gainPercent: \.gainPercent; case .today: \.today; default: \.value }
+        let field: (Line) -> Double = switch key { case .cash: \.cash; case .gain: \.gain; case .gainPercent: \.gainPercent; case .today: \.today; case .todayPercent: \.todayPercent; default: \.value }
         return lines.sorted { a, b in
             let x = field(a), y = field(b)
             return x == y ? a.name < b.name : ascending ? x < y : x > y
