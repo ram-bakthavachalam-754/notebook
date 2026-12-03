@@ -45,7 +45,7 @@ struct FinanceAccounts: View {
                 }
             }
         }
-        .overlay { if !finance.loaded { ProgressView() } else if accounts.isEmpty { ContentUnavailableView("No accounts yet", systemImage:"building.columns", description:Text("Add an account to start tracking your holdings.")) } }
+        .overlay { if !finance.loaded { PlaceholderRows() } else if accounts.isEmpty { ContentUnavailableView("No accounts yet", systemImage:"building.columns", description:Text("Add an account to start tracking your holdings.")) } }
         // Rows in sections otherwise stay one line tall.
         .environment(\.defaultMinListRowHeight, 48)
         .navigationTitle("Finance")
@@ -78,7 +78,18 @@ enum FinanceSheet: Identifiable {
 }
 
 /// Holdings table columns; each header sorts by its column.
-private enum HoldingSort: String { case symbol, shares, price, value, today, gain }
+private enum HoldingSort: String { case symbol, shares, price, value, today, gain, gainPercent }
+
+/// A holding's columns, for the table to show and sort by.
+private extension FinanceRow {
+    var holdingSymbol: String { text("ticker") }
+    var holdingShares: Double { number("totalShares") }
+    var holdingPrice: Double { number("currentPrice") }
+    var holdingValue: Double { number("currentValue") }
+    var holdingToday: Double { number("dayChange") }
+    var holdingGain: Double { number("profitLoss") }
+    var holdingGainPercent: Double { number("profitLossPercent") }
+}
 
 struct FinanceDetail: View {
     @ObservedObject var finance: FinanceModel
@@ -95,6 +106,8 @@ struct FinanceDetail: View {
     @AppStorage("finance-holdings-sort") private var sortKey = HoldingSort.value.rawValue
     @AppStorage("finance-holdings-ascending") private var ascending = false
     @State private var deleting: FinanceRow?
+    @State private var selectedHolding: FinanceRow.ID?
+    @State private var holdingOrder: [KeyPathComparator<FinanceRow>] = []
     private var account: FinanceRow? { finance.rows("accounts").first { $0.id == accountID } }
     private var summary: [String:Any] { accountID == allAccounts ? finance.summary : finance.accountSummary(accountID) }
     private func number(_ key: String) -> Double { (summary[key] as? NSNumber)?.doubleValue ?? 0 }
@@ -127,7 +140,6 @@ struct FinanceDetail: View {
                     if holdings.isEmpty { Text("No holdings yet. Add a buy or an existing holding.").foregroundStyle(.secondary).card() }
                     else {
                         holdingsTable(holdings)
-                        .card(padding:16)
                     }
                 }
                 SectionBlock("Transactions") {
@@ -163,40 +175,70 @@ struct FinanceDetail: View {
             Button("Delete", role:.destructive) { finance.delete(row, field:row.raw["accountId"] == nil ? "accounts" : "transactions") }
         } message: { row in Text(row.raw["accountId"] == nil ? "This also removes the account's transactions. Your other accounts are kept." : "The account's cash is adjusted as if this transaction never happened.") }
     }
+    /// Holdings as a table: click a heading to sort, drag its edge to resize.
+    /// Double-click a row (or press Return) to open the stock's page.
     private func holdingsTable(_ holdings: [FinanceRow]) -> some View {
-        Grid(alignment:.trailing, horizontalSpacing:18, verticalSpacing:0) {
-            GridRow {
-                header("Symbol", .symbol).gridColumnAlignment(.leading); header("Shares", .shares); header("Price", .price)
-                header("Value", .value); header("Today", .today); header("Gain/Loss", .gain)
-            }
-            .padding(.bottom, 8)
-            ForEach(holdings) { h in
-                Divider().gridCellUnsizedAxes(.horizontal)
-                holdingRow(h).monospacedDigit().padding(.vertical, 9)
-            }
-        }
-    }
-    private func holdingRow(_ h: FinanceRow) -> some View {
-        let known = h.number("currentPrice") > 0, symbol = h.text("ticker")
-        let day = h.number("dayChange"), gain = h.number("profitLoss")
-        return GridRow {
-            Button { ticker = symbol } label: {
-                HStack(spacing:9) {
-                    Monogram(text:symbol, tint:Monogram.tint(for:symbol), size:26)
-                    Text(finance.displayTicker(symbol)).font(.body.weight(.semibold)).foregroundStyle(.primary)
+        Table(holdings, selection:$selectedHolding, sortOrder:$holdingOrder) {
+            TableColumn("Symbol", value:\.holdingSymbol) { h in
+                Button { ticker = h.holdingSymbol } label: {
+                    HStack(spacing:8) {
+                        Monogram(text:h.holdingSymbol, tint:Monogram.tint(for:h.holdingSymbol), size:20)
+                        Text(finance.displayTicker(h.holdingSymbol)).fontWeight(.semibold)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth:.infinity, alignment:.leading)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain).help("Show \(h.holdingSymbol) details")
             }
-            .buttonStyle(.plain).help("Show \(symbol) details").gridColumnAlignment(.leading)
-            Text(h.number("totalShares").formatted(.number.precision(.fractionLength(0...8)))).foregroundStyle(.secondary)
-            Text(known ? money(h.number("currentPrice")) : "—")
-            Text(known ? money(h.number("currentValue")) : "—").fontWeight(.medium)
-            Text(known ? signed(day) : "—").foregroundStyle(known ? Color.gain(day) : .secondary)
-            VStack(alignment:.trailing, spacing:1) {
-                Text(known ? signed(gain) : "—").foregroundStyle(known ? Color.gain(gain) : .secondary)
-                if known { Text(percent(h.number("profitLossPercent"))).font(.caption).foregroundStyle(Color.gain(gain).opacity(0.8)) }
+            .width(min:110, ideal:150)
+            TableColumn("Shares", value:\.holdingShares) { h in
+                Text(h.holdingShares.formatted(.number.precision(.fractionLength(0...8)))).monospacedDigit().foregroundStyle(.secondary)
             }
+            .width(min:56, ideal:70).alignment(.trailing)
+            TableColumn("Price", value:\.holdingPrice) { h in Text(h.holdingPrice > 0 ? money(h.holdingPrice) : "—").monospacedDigit() }
+                .width(min:64, ideal:80).alignment(.trailing)
+            TableColumn("Value", value:\.holdingValue) { h in Text(h.holdingPrice > 0 ? money(h.holdingValue) : "—").monospacedDigit().fontWeight(.medium) }
+                .width(min:76, ideal:100).alignment(.trailing)
+            TableColumn("Today", value:\.holdingToday) { h in
+                Text(h.holdingPrice > 0 ? signed(h.holdingToday) : "—").monospacedDigit().foregroundStyle(h.holdingPrice > 0 ? Color.gain(h.holdingToday) : .secondary)
+            }
+            .width(min:70, ideal:90).alignment(.trailing)
+            TableColumn("Gain/Loss", value:\.holdingGain) { h in
+                Text(h.holdingPrice > 0 ? signed(h.holdingGain) : "—").monospacedDigit().foregroundStyle(h.holdingPrice > 0 ? Color.gain(h.holdingGain) : .secondary)
+            }
+            .width(min:76, ideal:100).alignment(.trailing)
+            TableColumn("Gain %", value:\.holdingGainPercent) { h in
+                Text(h.holdingPrice > 0 ? percent(h.holdingGainPercent) : "—").monospacedDigit().foregroundStyle(h.holdingPrice > 0 ? Color.gain(h.holdingGain) : .secondary)
+            }
+            .width(min:56, ideal:70).alignment(.trailing)
+        }
+        .contextMenu(forSelectionType:FinanceRow.ID.self) { ids in
+            if let symbol = holdings.first(where: { ids.contains($0.id) })?.holdingSymbol {
+                Button("Show \(finance.displayTicker(symbol))") { ticker = symbol }
+                Button("Add Transaction…") { sheet = .transaction(FinanceRow(raw:accountID == allAccounts ? ["ticker":symbol] : ["ticker":symbol, "accountId":accountID])) }
+            }
+        } primaryAction: { ids in
+            if let symbol = holdings.first(where: { ids.contains($0.id) })?.holdingSymbol { ticker = symbol }
+        }
+        .onAppear { holdingOrder = [Self.comparator(HoldingSort(rawValue:sortKey) ?? .value, ascending:ascending)] }
+        .onChange(of:holdingOrder) { _, order in
+            guard let first = order.first, let key = Self.sortColumns.first(where: { $0.path == first.keyPath })?.key else { return }
+            sortKey = key.rawValue; ascending = first.order == .forward
+        }
+        .pageTable(rows:holdings.count)
+    }
+    private static let sortColumns: [(key: HoldingSort, path: PartialKeyPath<FinanceRow>)] = [
+        (.symbol, \FinanceRow.holdingSymbol), (.shares, \FinanceRow.holdingShares), (.price, \FinanceRow.holdingPrice), (.value, \FinanceRow.holdingValue),
+        (.today, \FinanceRow.holdingToday), (.gain, \FinanceRow.holdingGain), (.gainPercent, \FinanceRow.holdingGainPercent)]
+    private static func comparator(_ key: HoldingSort, ascending: Bool) -> KeyPathComparator<FinanceRow> {
+        let order: SortOrder = ascending ? .forward : .reverse
+        switch key {
+        case .symbol: return KeyPathComparator(\FinanceRow.holdingSymbol, order:order)
+        case .shares: return KeyPathComparator(\FinanceRow.holdingShares, order:order)
+        case .price: return KeyPathComparator(\FinanceRow.holdingPrice, order:order)
+        case .value: return KeyPathComparator(\FinanceRow.holdingValue, order:order)
+        case .today: return KeyPathComparator(\FinanceRow.holdingToday, order:order)
+        case .gain: return KeyPathComparator(\FinanceRow.holdingGain, order:order)
+        case .gainPercent: return KeyPathComparator(\FinanceRow.holdingGainPercent, order:order)
         }
     }
     /// The value in each daily snapshot. Finance saves one while it's open.
@@ -253,24 +295,12 @@ struct FinanceDetail: View {
             }
         }
     }
-    private func header(_ title: String, _ key: HoldingSort) -> some View {
-        Button {
-            if sortKey == key.rawValue { ascending.toggle() } else { sortKey = key.rawValue; ascending = key == .symbol }
-        } label: {
-            HStack(spacing:3) {
-                Text(title)
-                if sortKey == key.rawValue { Image(systemName:ascending ? "chevron.up" : "chevron.down").font(.caption2.weight(.bold)) }
-            }
-            .font(.caption.weight(.semibold)).foregroundStyle(sortKey == key.rawValue ? .primary : .secondary)
-        }
-        .buttonStyle(.plain).help("Sort by \(title.lowercased())")
-    }
     private func sorted(_ rows: [FinanceRow]) -> [FinanceRow] {
         let key = HoldingSort(rawValue:sortKey) ?? .value
         if key == .symbol {
             return rows.sorted { let order = $0.text("ticker").localizedStandardCompare($1.text("ticker")); return ascending ? order == .orderedAscending : order == .orderedDescending }
         }
-        let field = ["shares":"totalShares", "price":"currentPrice", "value":"currentValue", "today":"dayChange", "gain":"profitLoss"][key.rawValue]!
+        let field = ["shares":"totalShares", "price":"currentPrice", "value":"currentValue", "today":"dayChange", "gain":"profitLoss", "gainPercent":"profitLossPercent"][key.rawValue]!
         return rows.sorted { a, b in
             let x = a.number(field), y = b.number(field)
             return x == y ? a.text("ticker") < b.text("ticker") : ascending ? x < y : x > y

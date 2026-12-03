@@ -128,7 +128,7 @@ struct TickerDetail: View {
             Text([(option["optionType"] as? String == "put" ? "Put" : "Call") + " option on " + (option["underlying"] as? String ?? ""),
                   "strike " + money((option["strike"] as? NSNumber)?.doubleValue ?? 0), "expires " + expiration, note, "1 contract = 100 shares"].joined(separator:" · "))
         } else if loadingInfo {
-            Text("Loading…")
+            Text("Company name · Sector").redacted(reason:.placeholder).accessibilityLabel("Loading")
         } else if let info {
             Text([info["name"] as? String, info["sector"] as? String].compactMap { $0 }.joined(separator:" · "))
         }
@@ -178,7 +178,8 @@ struct TickerDetail: View {
                     let values = history.compactMap { row in (try? Date(row.date + "T12:00:00Z", strategy:.iso8601)).map { ($0, row.value) } }
                     lineChart(values.map { (date:$0.0, price:$0.1) })
                 } else if loadingChart {
-                    ProgressView().frame(maxWidth:.infinity, maxHeight:.infinity)
+                    RoundedRectangle(cornerRadius:MacStyle.tileRadius, style:.continuous).fill(.quaternary.opacity(0.5)).frame(maxWidth:.infinity, maxHeight:.infinity)
+                        .accessibilityLabel("Loading the chart")
                 } else if points.isEmpty {
                     Text("No price history available.").foregroundStyle(.secondary).frame(maxWidth:.infinity, maxHeight:.infinity)
                 } else {

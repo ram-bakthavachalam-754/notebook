@@ -84,10 +84,8 @@ struct MacAgentChat: View {
     }
     private var welcome: some View {
         VStack(alignment:.leading, spacing:16) {
-            Image(systemName:"sparkles").font(.system(size:22, weight:.semibold)).foregroundStyle(.white)
-                .frame(width:48, height:48).background(LinearGradient(colors:[.purple, .indigo], startPoint:.topLeading, endPoint:.bottomTrailing), in:RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
-            Text("A little help.\nA lot of possibility.").font(MacStyle.titleFont)
-            Text("Find connections and get things done across your notes, journal, finances and documents.").foregroundStyle(.secondary)
+            Text("Ask Notebook").font(MacStyle.titleFont)
+            Text("Ask about your notes, journal, finances and documents, or have something done with them.").foregroundStyle(.secondary)
             LazyVGrid(columns:[GridItem(.flexible(), spacing:12), GridItem(.flexible(), spacing:12)], spacing:12) {
                 ForEach(suggestions, id:\.0) { item in
                     Button { draft = item.1 } label: {

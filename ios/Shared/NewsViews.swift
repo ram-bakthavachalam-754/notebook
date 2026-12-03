@@ -333,7 +333,7 @@ struct MacNewsList: View {
         if news.topics.isEmpty && scope != .saved {
             ContentUnavailableView { Label("Headlines on your topics", systemImage:"newspaper") } description: { Text("Follow a few topics and News gathers the latest from Google News, Bing News or Hacker News.") } actions: { Button("Choose Topics…") { topicsShown = true } }
         } else if items.isEmpty && (news.loading || !news.loaded) {
-            ProgressView("Getting headlines…")
+            PlaceholderRows()
         } else if items.isEmpty && !query.isEmpty {
             ContentUnavailableView.search(text:query)
         } else if items.isEmpty && scope == .saved {

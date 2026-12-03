@@ -267,6 +267,8 @@ struct MacRoot: View {
         if let i = args.firstIndex(of:"--open-entry"), i + 1 < args.count { section = .journal; selectedEntry = args[i + 1] }
         if let i = args.firstIndex(of:"--section"), i + 1 < args.count { section = MacSection(rawValue:args[i + 1]) ?? section }
         if let i = args.firstIndex(of:"--open-document"), i + 1 < args.count { section = .documents; selectedDocument = args[i + 1] }
+        // --open-account <name>: open Finance on the account with that name.
+        if let i = args.firstIndex(of:"--open-account"), i + 1 < args.count { section = .finance; selectedAccount = finance.rows("accounts").first { $0.name == args[i + 1] }?.id ?? allAccounts }
         if args.contains("--open-watchlist") { section = .trading; selectedTrade = tradingWatchlist }
         // --explore <list> [all|s:45|i:453010|u:45301020|t:NVDA]: open Explore on that list and page.
         if let i = args.firstIndex(of:"--explore"), i + 1 < args.count { section = .explore; model.explore.list = args[i + 1]; selectedExplore = i + 2 < args.count && !args[i + 2].hasPrefix("--") ? args[i + 2] : exploreAll; print("explore: model can place:", model.agent.canSummarize) }

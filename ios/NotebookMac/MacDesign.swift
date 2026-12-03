@@ -9,6 +9,9 @@ enum MacStyle {
     static let controlRadius: CGFloat = 7
     static let tileRadius: CGFloat = 10
     static let cardRadius: CGFloat = 14
+    /// A table's heading row and each row, for sizing one inside a page.
+    static let tableHeaderHeight: CGFloat = 36
+    static let tableRowHeight: CGFloat = 28
     /// Page titles and headings are the system font, sized by text style.
     static let titleFont = Font.largeTitle.weight(.bold)
     static let headingFont = Font.title.weight(.semibold)
@@ -78,6 +81,14 @@ struct BackBarModifier: ViewModifier {
 extension View {
     func card(padding: CGFloat = 18) -> some View { modifier(CardModifier(padding:padding)) }
     func backBar() -> some View { modifier(BackBarModifier()) }
+    /// A table that's part of a scrolling page: as tall as its rows, scrolled by the page.
+    /// A table's rows are as tall as what's in them, so say how tall when it isn't the usual.
+    func pageTable(rows: Int, rowHeight: CGFloat = MacStyle.tableRowHeight) -> some View {
+        scrollDisabled(true)
+            .frame(height:MacStyle.tableHeaderHeight + CGFloat(rows) * rowHeight)
+            .clipShape(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:MacStyle.cardRadius, style:.continuous).strokeBorder(Color.cardStroke))
+    }
     /// A page's content column: padded, readable width, pinned to the leading edge.
     func pageColumn(_ width: CGFloat = MacStyle.readableWidth) -> some View {
         padding(.horizontal, MacStyle.pagePadding).padding(.vertical, 28).frame(maxWidth:width, alignment:.leading).frame(maxWidth:.infinity, alignment:.leading)
@@ -158,6 +169,29 @@ struct WarningLabel: View {
     var body: some View {
         Label { Text(text).foregroundStyle(.primary).fixedSize(horizontal:false, vertical:true) } icon: { Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange) }
             .font(.callout)
+    }
+}
+
+/// Stands in for a list while it loads: grey rows the shape of what's coming,
+/// so the page doesn't jump when the real ones arrive.
+struct PlaceholderRows: View {
+    var count = 7
+    var body: some View {
+        VStack(alignment:.leading, spacing:0) {
+            ForEach(0..<count, id:\.self) { index in
+                VStack(alignment:.leading, spacing:4) {
+                    Text(index % 2 == 0 ? "A title of some length" : "A shorter title").font(.body.weight(.semibold))
+                    Text("A line of text that stands in for the preview of this row").font(.callout).lineLimit(1)
+                }
+                .padding(.vertical, 10).padding(.horizontal, 18)
+                Divider().padding(.leading, 18)
+            }
+            Spacer(minLength:0)
+        }
+        .redacted(reason:.placeholder)
+        .frame(maxWidth:.infinity, maxHeight:.infinity, alignment:.topLeading)
+        .background(.background)
+        .accessibilityElement().accessibilityLabel("Loading")
     }
 }
 

@@ -36,7 +36,7 @@ struct NotesList: View {
             let shared = notes.filter(\.sharedWithMe)
             if !shared.isEmpty { Section("Shared with You") { ForEach(shared) { NoteRow(item:$0).tag($0.id) } } }
         }
-        .overlay { if !model.loaded { ProgressView() } else if model.notes.isEmpty && newNote == nil { ContentUnavailableView("No notes yet", systemImage:"note.text", description:Text("Press ⌘N to write one.")) } else if notes.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
+        .overlay { if !model.loaded { PlaceholderRows() } else if model.notes.isEmpty && newNote == nil { ContentUnavailableView("No notes yet", systemImage:"note.text", description:Text("Press ⌘N to write one.")) } else if notes.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
         // Rows in sections otherwise stay one line tall.
         .environment(\.defaultMinListRowHeight, 64)
         .searchable(text:$query, prompt:"Search notes")

@@ -119,7 +119,7 @@ struct LinksList: View {
                 }
             }
             .overlay {
-                if !links.loaded { ProgressView() }
+                if !links.loaded { PlaceholderRows() }
                 else if links.links.isEmpty { ContentUnavailableView("No links yet", systemImage:"link", description:Text("Paste a link above or drop one from your browser. Notebook adds the page's title.")) }
                 else if items.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) }
                 else if items.isEmpty { ContentUnavailableView("No links here", systemImage:"folder", description:Text("Drop a link here or paste one above.")) }
@@ -138,8 +138,8 @@ struct LinksList: View {
             if let collection, sharing.canShare("links") {
                 Button { sharingSheet = true } label: { Label("Share", systemImage:collection.share == nil ? "person.crop.circle.badge.plus" : "person.2.fill") }.help(collection.share == nil ? "Share this collection" : "Sharing")
             }
-            Button { addressFocused = true } label: { Label("Add Link", systemImage:"plus") }.keyboardShortcut("l", modifiers:[.command, .shift]).help("Add a link (⇧⌘L)").disabled(readOnly)
         }
+        .background { Button("Add Link") { addressFocused = true }.keyboardShortcut("l", modifiers:[.command, .shift]).disabled(readOnly).opacity(0).frame(width:0, height:0).accessibilityHidden(true) }
         .sheet(isPresented:$sharingSheet) {
             if let collection { ShareSheet(sharing:sharing, kind:"links", title:collection.name, existing:collection.share) { _ in await sharing.shareCollection(collection) } }
         }

@@ -35,7 +35,7 @@ struct JournalList: View {
                 Section(month.title) { ForEach(month.entries) { JournalRow(model:model, item:$0, isNew:$0.id == newEntry?.id).tag($0.id) } }
             }
         }
-        .overlay { if !model.loaded { ProgressView() } else if model.journal.isEmpty && newEntry == nil { ContentUnavailableView("No entries yet", systemImage:"book.closed", description:Text("Press ⇧⌘N to write about today.")) } else if months.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
+        .overlay { if !model.loaded { PlaceholderRows() } else if model.journal.isEmpty && newEntry == nil { ContentUnavailableView("No entries yet", systemImage:"book.closed", description:Text("Press ⇧⌘N to write about today.")) } else if months.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
         // Rows in sections otherwise stay one line tall.
         .environment(\.defaultMinListRowHeight, 56)
         .searchable(text:$query, prompt:"Search entries")
@@ -90,6 +90,7 @@ struct JournalDetail: View {
     @State private var confirmDelete = false
     @State private var confirmResolve = false
     @State private var resolved = false
+    @State private var choosingDate = false
     private let onSaved: () -> Void
     private let onDiscard: () -> Void
     init(model: NotebookModel, item: NotebookItem, onSaved: @escaping () -> Void, onDiscard: @escaping () -> Void) {
@@ -115,8 +116,12 @@ struct JournalDetail: View {
                     Text(item.entryDate?.formatted(.dateTime.month(.wide).day().year()) ?? "Undated").font(MacStyle.contentTitleFont)
                 }
                 Spacer()
-                DatePicker("Date", selection:Binding(get:{ item.entryDate ?? Date() }, set:{ draft.change("date", JournalDates.stored($0)) }), displayedComponents:.date)
-                    .labelsHidden().datePickerStyle(.field).fixedSize().help("Change the entry's date")
+                Button { choosingDate = true } label: { Label("Change Date", systemImage:"calendar") }
+                    .labelStyle(.iconOnly).help("Change the entry's date")
+                    .popover(isPresented:$choosingDate, arrowEdge:.bottom) {
+                        DatePicker("Date", selection:Binding(get:{ item.entryDate ?? Date() }, set:{ draft.change("date", JournalDates.stored($0)) }), displayedComponents:.date)
+                            .labelsHidden().datePickerStyle(.graphical).padding(12)
+                    }
                 Picker("Mood", selection:Binding(get:{ item.mood }, set:{ draft.change("mood", $0.rawValue) })) {
                     ForEach(JournalMood.allCases) { Label($0.label, systemImage:$0.symbol).tag($0) }
                 }

@@ -64,6 +64,11 @@ import WebKit
         if args.contains("--test-settings") { Task { await testSettings(args, 0, model:model, finance:finance) } }
         // --snapshot <png>: after a few seconds, write the window as it looks to the file and quit.
         if let i = args.firstIndex(of:"--snapshot"), i + 1 < args.count { Task { NSApp.activate(ignoringOtherApps:true); try? await Task.sleep(for:.seconds(Double(ProcessInfo.processInfo.environment["SNAPSHOT_DELAY"] ?? "") ?? 4)); await snapshot(args[i + 1]); exit(0) } }
+        // --window-size <width>x<height>: resize the window first, to snapshot more of a long page.
+        if let i = args.firstIndex(of:"--window-size"), i + 1 < args.count {
+            let parts = args[i + 1].split(separator:"x").compactMap { Double($0) }
+            if parts.count == 2 { Task { try? await Task.sleep(for:.seconds(1)); NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }?.setContentSize(NSSize(width:parts[0], height:parts[1])) } }
+        }
         // --show-sheet transaction|option|account: open that editor in its own window (for --snapshot).
         if let i = args.firstIndex(of:"--show-sheet"), i + 1 < args.count {
             let option = FinanceRow(raw:["ticker":"AAPL261218C00250000", "quantity":2, "pricePerShare":3.2])

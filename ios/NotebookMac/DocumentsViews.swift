@@ -30,7 +30,7 @@ struct MacDocumentsList: View {
                 .padding(.vertical, 4).tag(item.id)
             }
         }
-        .overlay { if !documents.loaded { ProgressView() } else if documents.documents.isEmpty && documents.importing == nil { ContentUnavailableView("No documents yet", systemImage:"doc.text", description:Text("Add PDFs, photos, Word, Excel or text files. Their text is recognized on this Mac.")) } else if items.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
+        .overlay { if !documents.loaded { PlaceholderRows() } else if documents.documents.isEmpty && documents.importing == nil { ContentUnavailableView("No documents yet", systemImage:"doc.text", description:Text("Add PDFs, photos, Word, Excel or text files. Their text is recognized on this Mac.")) } else if items.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
         .overlay(RoundedRectangle(cornerRadius:MacStyle.controlRadius).stroke(dropping ? Color.accentColor : .clear, lineWidth:2))
         .dropDestination(for:URL.self) { urls, _ in add(urls); return true } isTargeted: { dropping = $0 }
         .searchable(text:$query, prompt:"Search documents and their text")

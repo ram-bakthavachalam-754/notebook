@@ -400,71 +400,56 @@ private struct StockTable: View {
     let symbols: [String]
     let openStock: (String) -> Void
     let move: (String) -> Void
-    @State private var sort = "cap"
-    @State private var ascending = false
+    @Environment(\.colorScheme) private var scheme
+    @State private var order = [KeyPathComparator(\Line.cap, order:.reverse)]
+    @State private var selection: String?
+    /// One stock's row. An unknown change sorts below every known one.
+    struct Line: Identifiable {
+        let id: String, name: String, lists: String, placedBy: String
+        let price: Double, change: Double?, cap: Double, volume: Double
+        var changeOrder: Double { change ?? -.infinity }
+    }
     var body: some View {
         let p = explore.period
-        let rows = symbols.sorted { a, b in
-            let order: Bool
-            switch sort {
-            case "symbol": order = a < b
-            case "price": order = (explore.price(a) ?? 0) < (explore.price(b) ?? 0)
-            case "change": order = (explore.change(a, p) ?? -.infinity) < (explore.change(b, p) ?? -.infinity)
-            case "volume": order = (explore.quotes[a]?.volume ?? 0) < (explore.quotes[b]?.volume ?? 0)
-            default: order = explore.cap(a) < explore.cap(b)
-            }
-            return ascending ? order : !order
-        }
-        VStack(spacing:0) {
-            HStack(spacing:8) {
-                header("Stock", "symbol").frame(maxWidth:.infinity, alignment:.leading)
-                Text("Lists").frame(width:170, alignment:.trailing)
-                header("Price", "price").frame(width:80, alignment:.trailing)
-                header("\(p) change", "change").frame(width:86, alignment:.trailing)
-                header("Market cap", "cap").frame(width:84, alignment:.trailing)
-                header("Volume", "volume").frame(width:64, alignment:.trailing)
-            }
-            .font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.bottom, 6)
-            Divider()
-            ForEach(rows, id:\.self) { symbol in row(symbol); Divider().opacity(0.5) }
-        }
-    }
-    private func header(_ title: String, _ key: String) -> some View {
-        Button { if sort == key { ascending.toggle() } else { sort = key; ascending = key == "symbol" } } label: {
-            Text(title + (sort == key ? (ascending ? " ▲" : " ▼") : "")).foregroundStyle(sort == key ? .primary : .secondary)
-        }
-        .buttonStyle(.plain)
-    }
-    private func row(_ symbol: String) -> some View {
-        let stock = explore.stocks[symbol], change = explore.change(symbol, explore.period)
-        return Button { openStock(symbol) } label: {
-            HStack(spacing:8) {
+        let lines = symbols.map { symbol -> Line in
+            let stock = explore.stocks[symbol]
+            return Line(id:symbol, name:stock?.name ?? "", lists:(stock?.lists ?? []).map { ExploreModel.info($0).short }.joined(separator:" · "), placedBy:stock?.placedBy ?? "",
+                        price:explore.price(symbol) ?? 0, change:explore.change(symbol, p), cap:explore.cap(symbol), volume:explore.quotes[symbol]?.volume ?? 0)
+        }.sorted(using:order)
+        Table(lines, selection:$selection, sortOrder:$order) {
+            TableColumn("Stock", value:\.id) { line in
                 HStack(spacing:6) {
-                    Text(symbol).fontWeight(.semibold)
-                    Text(stock?.name ?? "").foregroundStyle(.secondary).lineLimit(1)
-                    if trading.heldTickers.contains(symbol) { Pill(text:"Own", tint:.green) }
-                    if trading.watchlist.contains(symbol) { Pill(text:"Watch", tint:.teal) }
-                    if stock?.placedBy == "ai" { Pill(text:"AI", tint:.purple).help("Not in the S&P 500, so it has no published industry. Your AI model placed it; right-click to move it.") }
-                    if stock?.placedBy == "you" { Pill(text:"Moved", tint:.secondary).help("You placed this one") }
+                    Text(line.id).fontWeight(.semibold)
+                    Text(line.name).foregroundStyle(.secondary).lineLimit(1)
+                    if trading.heldTickers.contains(line.id) { Pill(text:"Own", tint:.green) }
+                    if trading.watchlist.contains(line.id) { Pill(text:"Watch", tint:.teal) }
+                    if line.placedBy == "ai" { Pill(text:"AI", tint:.purple).help("Not in the S&P 500, so it has no published industry. Your AI model placed it; right-click to move it.") }
+                    if line.placedBy == "you" { Pill(text:"Moved", tint:.secondary).help("You placed this one") }
                 }
-                .frame(maxWidth:.infinity, alignment:.leading)
-                Text((stock?.lists ?? []).map { ExploreModel.info($0).short }.joined(separator:" · ")).foregroundStyle(.secondary).font(.caption).lineLimit(1).frame(width:170, alignment:.trailing)
-                Text(explore.price(symbol).map { $0.formatted(.currency(code:"USD")) } ?? "–").frame(width:80, alignment:.trailing)
-                Text(percent(change)).font(.callout.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 6).padding(.vertical, 2).frame(minWidth:66, alignment:.trailing)
-                    .background(heat(change, explore.period, dark:false), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius))
-                    .frame(width:86, alignment:.trailing)
-                Text(dollars(explore.cap(symbol))).frame(width:84, alignment:.trailing)
-                Text(explore.quotes[symbol].map { compact($0.volume) } ?? "–").foregroundStyle(.secondary).frame(width:64, alignment:.trailing)
             }
-            .monospacedDigit().padding(.horizontal, 8).padding(.vertical, 6).contentShape(Rectangle())
+            .width(min:160, ideal:260)
+            TableColumn("Lists") { line in Text(line.lists).font(.caption).foregroundStyle(.secondary).lineLimit(1) }.width(min:60, ideal:130)
+            TableColumn("Price", value:\.price) { line in Text(line.price > 0 ? line.price.formatted(.currency(code:"USD")) : "–").monospacedDigit() }
+                .width(min:60, ideal:76).alignment(.trailing)
+            TableColumn("\(p) change", value:\.changeOrder) { line in
+                Text(percent(line.change)).font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 1).frame(minWidth:62, alignment:.trailing)
+                    .background(heat(line.change, p, dark:scheme == .dark), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius))
+            }
+            .width(min:74, ideal:84).alignment(.trailing)
+            TableColumn("Market cap", value:\.cap) { line in Text(dollars(line.cap)).monospacedDigit() }.width(min:64, ideal:84).alignment(.trailing)
+            TableColumn("Volume", value:\.volume) { line in Text(line.volume > 0 ? compact(line.volume) : "–").monospacedDigit().foregroundStyle(.secondary) }
+                .width(min:54, ideal:64).alignment(.trailing)
         }
-        .buttonStyle(RowButtonStyle())
-        .contextMenu {
-            Button("Move to Another Sub-industry…") { move(symbol) }
-            if trading.watchlist.contains(symbol) { Button("Remove from Trading Watchlist") { trading.removeFromWatchlist(symbol) } }
-            else { Button("Add to Trading Watchlist") { trading.addToWatchlist(symbol) } }
-        }
+        .contextMenu(forSelectionType:String.self) { ids in
+            if let symbol = ids.first {
+                Button("Show \(symbol)") { openStock(symbol) }
+                Button("Move to Another Sub-industry…") { move(symbol) }
+                if trading.watchlist.contains(symbol) { Button("Remove from Trading Watchlist") { trading.removeFromWatchlist(symbol) } }
+                else { Button("Add to Trading Watchlist") { trading.addToWatchlist(symbol) } }
+            }
+        } primaryAction: { ids in if let symbol = ids.first { openStock(symbol) } }
+        .pageTable(rows:lines.count, rowHeight:25)
     }
 }
 
@@ -474,6 +459,7 @@ private struct GroupTable: View {
     let groups: [ExploreGroup]
     let showSector: Bool
     let open: (String) -> Void
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = explore.period
         let rows = groups.sorted { (explore.change(of:$0.symbols, p) ?? -.infinity) > (explore.change(of:$1.symbols, p) ?? -.infinity) }
@@ -502,7 +488,7 @@ private struct GroupTable: View {
                         Text("\(group.symbols.count)").frame(width:50, alignment:.trailing)
                         Text(percent(change)).font(.callout.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2).frame(minWidth:66, alignment:.trailing)
-                            .background(heat(change, p, dark:false), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius)).frame(width:86, alignment:.trailing)
+                            .background(heat(change, p, dark:scheme == .dark), in:RoundedRectangle(cornerRadius:MacStyle.controlRadius)).frame(width:86, alignment:.trailing)
                         Text(dollars(group.symbols.reduce(0) { $0 + explore.cap($1) })).frame(width:84, alignment:.trailing)
                         Text(biggest).frame(width:64, alignment:.trailing)
                         HStack(spacing:4) {

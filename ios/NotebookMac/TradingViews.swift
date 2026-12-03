@@ -200,6 +200,7 @@ private struct WatchlistRow: View {
         }
         .padding(.vertical, 8)
         .onHover { hovering = $0 }
+        .contextMenu { Button("Remove from Watchlist", role:.destructive) { trading.removeFromWatchlist(ticker) } }
         .contextMenu { Button("Remove", role:.destructive) { trading.removeFromWatchlist(ticker) } }
     }
     /// The company and how much it trades: "Apple · Vol 41M, avg 52M".
