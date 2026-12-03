@@ -16,17 +16,26 @@ struct NotesList: View {
     @ObservedObject var model: NotebookModel
     @Binding var selection: String?
     @Binding var newNote: NotebookItem?
+    /// Only notes with this tag are listed, when set.
+    @Binding var tag: String?
     @State private var query = ""
     /// The notebook already lists notes newest first; pinned ones go on top.
     private func filtered() -> [NotebookItem] {
         let q = query.trimmingCharacters(in:.whitespaces)
-        let matching = q.isEmpty ? model.notes : model.notes.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.preview.localizedCaseInsensitiveContains(q) || $0.tags.contains { $0.localizedCaseInsensitiveContains(q) } }
+        let tagged = tag.map { tag in model.notes.filter { $0.tags.contains(tag) } } ?? model.notes
+        let matching = q.isEmpty ? tagged : tagged.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.preview.localizedCaseInsensitiveContains(q) || $0.tags.contains { $0.localizedCaseInsensitiveContains(q) } }
         return matching.filter(\.pinned) + matching.filter { !$0.pinned }
+    }
+    private var subtitle: String {
+        let count = tag == nil ? model.notes.count : filtered().count
+        let line = count == 1 ? "1 note" : "\(count) notes"
+        return tag.map { "#\($0) · \(line)" } ?? line
     }
     var body: some View {
         let notes = filtered()
+        let counts = tagCounts(model.notes.map(\.tags))
         List(selection:$selection) {
-            if let newNote, query.isEmpty, !model.notes.contains(where:{ $0.id == newNote.id }) { NoteRow(item:newNote, placeholder:"New note").tag(newNote.id) }
+            if let newNote, query.isEmpty, tag == nil || newNote.tags.contains(tag!), !model.notes.contains(where:{ $0.id == newNote.id }) { NoteRow(item:newNote, placeholder:"New note").tag(newNote.id) }
             let mine = notes.filter { !$0.sharedWithMe }, pinned = mine.filter(\.pinned)
             if pinned.isEmpty { ForEach(mine) { NoteRow(item:$0).tag($0.id) } }
             else {
@@ -36,12 +45,15 @@ struct NotesList: View {
             let shared = notes.filter(\.sharedWithMe)
             if !shared.isEmpty { Section("Shared with You") { ForEach(shared) { NoteRow(item:$0).tag($0.id) } } }
         }
-        .overlay { if !model.loaded { PlaceholderRows() } else if model.notes.isEmpty && newNote == nil { ContentUnavailableView("No notes yet", systemImage:"note.text", description:Text("Press ⌘N to write one.")) } else if notes.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } }
+        .overlay { if !model.loaded { PlaceholderRows() } else if model.notes.isEmpty && newNote == nil { ContentUnavailableView("No notes yet", systemImage:"note.text", description:Text("Press ⌘N to write one.")) } else if notes.isEmpty && !query.isEmpty { ContentUnavailableView.search(text:query) } else if notes.isEmpty, let tag { ContentUnavailableView("No notes tagged “\(tag)”", systemImage:"number") } }
+        .safeAreaInset(edge:.top, spacing:0) { if !counts.isEmpty { TagFilterBar(counts:counts, selection:$tag) } }
+        // A tag no note uses any more stops filtering the list.
+        .onChange(of:counts.map(\.tag)) { _, tags in if let tag, !tags.contains(tag) { self.tag = nil } }
         // Rows in sections otherwise stay one line tall.
         .environment(\.defaultMinListRowHeight, 64)
         .searchable(text:$query, prompt:"Search notes")
         .navigationTitle("Notes")
-        .navigationSubtitle(model.notes.count == 1 ? "1 note" : "\(model.notes.count) notes")
+        .navigationSubtitle(subtitle)
         .navigationSplitViewColumnWidth(min:240, ideal:300)
         .toolbar {
             if KidApps.templates(model.agent.policy) {
@@ -72,6 +84,9 @@ struct NoteRow: View {
             }
             (Text(notebookDate(item.modified).map { NoteRow.shortDate($0) + "  " } ?? "").foregroundStyle(.primary.opacity(0.75)) + Text(item.preview.isEmpty ? "No additional text" : item.preview))
                 .font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace:true)
+            if !item.tags.isEmpty {
+                Text(item.tags.map { "#" + $0 }.joined(separator:"  ")).font(.caption).foregroundStyle(Color.accentColor).lineLimit(1)
+            }
         }
         .padding(.vertical, 5)
     }
@@ -101,8 +116,9 @@ struct NoteDetail: View {
     @ObservedObject private var sharing: SharingModel
     private let onSaved: () -> Void
     private let onDiscard: () -> Void
-    init(model: NotebookModel, item: NotebookItem, onSaved: @escaping () -> Void, onDiscard: @escaping () -> Void) {
-        self.model = model; self.onSaved = onSaved; self.onDiscard = onDiscard
+    private let onTag: (String) -> Void
+    init(model: NotebookModel, item: NotebookItem, onSaved: @escaping () -> Void, onDiscard: @escaping () -> Void, onTag: @escaping (String) -> Void = { _ in }) {
+        self.model = model; self.onSaved = onSaved; self.onDiscard = onDiscard; self.onTag = onTag
         // Start from the note's own tags so leaving early can never save them as empty.
         _tags = State(initialValue:item.tags.joined(separator:", "))
         _draft = StateObject(wrappedValue:NotebookDraft(item:item, kind:"notes", store:model.store(for:item)))
@@ -131,7 +147,8 @@ struct NoteDetail: View {
             }
             TextField("Untitled", text:Binding(get:{ item.title }, set:{ draft.change("title", $0) }))
                 .textFieldStyle(.plain).font(MacStyle.contentTitleFont).padding(.horizontal, MacStyle.pagePadding).padding(.top, 10).disabled(readOnly)
-            TagField(tags:$tags, onCommit:commitTags).padding(.horizontal, MacStyle.pagePadding).padding(.top, 8).disabled(readOnly)
+            TagField(tags:$tags, suggestions:tagCounts(model.notes.map(\.tags)).map(\.tag), onOpen:onTag, onCommit:commitTags)
+                .padding(.horizontal, MacStyle.pagePadding).padding(.top, 8).disabled(readOnly)
             NoteEditor(html:item.content, media:media, command:$command, editable:!readOnly) { draft.change("content", $0) }
         }
         .toolbar { toolbar }
@@ -201,29 +218,88 @@ struct NoteDetail: View {
     }
 }
 
+/// Every tag used by these items, most used first, with how many use it.
+func tagCounts(_ lists: [[String]]) -> [(tag: String, count: Int)] {
+    var counts: [String:Int] = [:]
+    for tags in lists { for tag in Set(tags) { counts[tag, default:0] += 1 } }
+    return counts.map { (tag:$0.key, count:$0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
+}
+
+/// Chips above the notes list: All, then each tag with its count. Choosing
+/// one lists only the notes with that tag.
+struct TagFilterBar: View {
+    let counts: [(tag: String, count: Int)]
+    @Binding var selection: String?
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators:false) {
+            HStack(spacing:6) {
+                chip("All", count:nil, selected:selection == nil) { selection = nil }
+                ForEach(counts, id:\.tag) { item in
+                    chip(item.tag, count:item.count, selected:selection == item.tag) { selection = selection == item.tag ? nil : item.tag }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .background(.bar)
+        .overlay(alignment:.bottom) { Divider() }
+    }
+    private func chip(_ title: String, count: Int?, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:4) {
+                if count != nil { Image(systemName:"number").font(.caption2.weight(.semibold)).opacity(0.7) }
+                Text(title).lineLimit(1)
+                if let count { Text("\(count)").foregroundStyle(selected ? .white.opacity(0.8) : .secondary).monospacedDigit() }
+            }
+            .font(.callout).padding(.horizontal, 9).frame(height:24)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .background(selected ? Color.accentColor : Color.primary.opacity(0.07), in:Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(count.map { "Show the \($0 == 1 ? "note" : "\($0) notes") tagged “\(title)”" } ?? "Show all notes")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 /// Tags as chips, each with a button to remove it, and a field to add more
 /// (Return or a comma adds one; Delete in the empty field removes the last).
+/// Tags already in use are offered while typing and from the + menu.
 /// `tags` stays the comma-separated line the pages save from, and includes
 /// whatever is still being typed, so leaving the page never drops it.
 struct TagField: View {
     @Binding var tags: String
     let onCommit: () -> Void
+    /// Tags already in use elsewhere, most used first.
+    var suggestions: [String] = []
+    /// Clicking a tag's name opens what else has it, when set.
+    var onOpen: ((String) -> Void)? = nil
     @State private var chips: [String]
     @State private var draft = ""
     @Environment(\.isEnabled) private var enabled
-    init(tags: Binding<String>, onCommit: @escaping () -> Void) {
-        _tags = tags; self.onCommit = onCommit
+    init(tags: Binding<String>, suggestions: [String] = [], onOpen: ((String) -> Void)? = nil, onCommit: @escaping () -> Void) {
+        _tags = tags; self.onCommit = onCommit; self.suggestions = suggestions; self.onOpen = onOpen
         _chips = State(initialValue:Self.parse(tags.wrappedValue))
     }
     static func parse(_ text: String) -> [String] {
         text.split(separator:",").map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }.reduce(into:[String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+    private var unused: [String] { suggestions.filter { tag in !chips.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } } }
+    /// Tags in use that start with (or else contain) what's being typed.
+    private var matches: [String] {
+        let typing = draft.trimmingCharacters(in:.whitespaces)
+        guard !typing.isEmpty else { return [] }
+        let prefix = unused.filter { $0.lowercased().hasPrefix(typing.lowercased()) && $0.caseInsensitiveCompare(typing) != .orderedSame }
+        let inside = unused.filter { !$0.lowercased().hasPrefix(typing.lowercased()) && $0.localizedCaseInsensitiveContains(typing) }
+        return Array((prefix + inside).prefix(5))
     }
     var body: some View {
         FlowLayout(spacing:6) {
             Image(systemName:"tag").font(.caption).foregroundStyle(.tertiary).frame(height:22).accessibilityHidden(true)
             ForEach(chips, id:\.self) { tag in
                 HStack(spacing:4) {
-                    Text(tag).lineLimit(1)
+                    if let onOpen {
+                        Button { onOpen(tag) } label: { Text(tag).lineLimit(1) }.buttonStyle(.plain).help("Show the notes tagged “\(tag)”")
+                    } else { Text(tag).lineLimit(1) }
                     if enabled {
                         Button { chips.removeAll { $0 == tag }; changed() } label: { Image(systemName:"xmark").font(.caption2.weight(.bold)) }
                             .buttonStyle(.plain).foregroundStyle(.secondary).help("Remove “\(tag)”").accessibilityLabel("Remove tag \(tag)")
@@ -240,6 +316,22 @@ struct TagField: View {
                         guard draft.isEmpty, !chips.isEmpty else { return .ignored }
                         chips.removeLast(); changed(); return .handled
                     }
+                // Matching tags already in use, to pick instead of retyping.
+                ForEach(matches, id:\.self) { tag in
+                    Button { pick(tag) } label: {
+                        Label(tag, systemImage:"plus").font(.callout).padding(.horizontal, 8).frame(height:22)
+                            .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.5), style:StrokeStyle(lineWidth:1, dash:[3, 2])))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Add the tag “\(tag)”")
+                }
+            }
+            if enabled && !unused.isEmpty {
+                Menu {
+                    ForEach(unused, id:\.self) { tag in Button(tag) { pick(tag) } }
+                } label: { Image(systemName:"plus.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(height:22)
+                .help("Add a tag you already use").accessibilityLabel("Add an existing tag")
             }
         }
     }
@@ -247,8 +339,16 @@ struct TagField: View {
         let typing = draft.trimmingCharacters(in:.whitespaces)
         tags = (chips + (typing.isEmpty || chips.contains(typing) ? [] : [typing])).joined(separator:", ")
     }
+    /// A tag typed in another case joins the one already in use ("Work" → "work").
+    private func existing(_ tag: String) -> String {
+        suggestions.first { $0.caseInsensitiveCompare(tag) == .orderedSame } ?? tag
+    }
     private func add() {
-        for tag in Self.parse(draft) where !chips.contains(tag) { chips.append(tag) }
+        for tag in Self.parse(draft).map(existing) where !chips.contains(where:{ $0.caseInsensitiveCompare(tag) == .orderedSame }) { chips.append(tag) }
+        draft = ""; changed()
+    }
+    private func pick(_ tag: String) {
+        if !chips.contains(tag) { chips.append(tag) }
         draft = ""; changed()
     }
     private func changed() { sync(); onCommit() }

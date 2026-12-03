@@ -78,7 +78,7 @@ struct MacDocumentDetail: View {
                     VStack(alignment:.leading, spacing:10) {
                         TextField("Add notes", text:$notes, axis:.vertical).textFieldStyle(.plain).font(.body).lineLimit(3...12)
                         Divider()
-                        TagField(tags:$tags, onCommit:save)
+                        TagField(tags:$tags, suggestions:tagCounts(documents.documents.map(\.tags)).map(\.tag), onCommit:save)
                     }
                     .card(padding:14)
                 }

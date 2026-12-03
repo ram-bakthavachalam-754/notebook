@@ -170,6 +170,8 @@ struct MacRoot: View {
     @State private var section: MacSection?
     static let home = "home"
     @State private var selectedNote: String?
+    /// The tag the notes list is narrowed to, if any.
+    @State private var noteTag: String?
     @State private var newNote: NotebookItem?
     @State private var selectedEntry: String?
     @State private var newEntry: NotebookItem?
@@ -292,7 +294,7 @@ struct MacRoot: View {
     /// The middle column for the selected section.
     @ViewBuilder private var content: some View {
         switch section ?? .notes {
-        case .notes: NotesList(model:model, selection:$selectedNote, newNote:$newNote)
+        case .notes: NotesList(model:model, selection:$selectedNote, newNote:$newNote, tag:$noteTag)
         case .journal: JournalList(model:model, selection:$selectedEntry, newEntry:$newEntry)
         case .finance: FinanceAccounts(finance:finance, sharing:model.sharing, selection:$selectedAccount)
         case .trading: TradingList(trading:model.trading, selection:$selectedTrade)
@@ -307,7 +309,7 @@ struct MacRoot: View {
     /// The right-hand pane for the selected section.
     @ViewBuilder private var detail: some View {
         if section == .notes, let item = currentNote {
-            NoteDetail(model:model, item:item, onSaved:{ model.reload() }, onDiscard:{ if newNote?.id == item.id { newNote = nil } }).id(item.id)
+            NoteDetail(model:model, item:item, onSaved:{ model.reload() }, onDiscard:{ if newNote?.id == item.id { newNote = nil } }, onTag:{ noteTag = $0 }).id(item.id)
         } else if section == .journal, let item = currentEntry {
             JournalDetail(model:model, item:item, onSaved:{ model.reload() }, onDiscard:{ if newEntry?.id == item.id { newEntry = nil } }).id(item.id)
         } else if section == .finance, let shared = finance.sharedAccounts.first(where: { "shared:" + $0.id == selectedAccount }) {
@@ -374,7 +376,7 @@ struct MacRoot: View {
     /// A new note is saved only once something is typed into it.
     private func createNote(template: NoteTemplate? = nil) {
         let now = ISO8601DateFormatter().string(from:Date())
-        let item = NotebookItem(raw:["id":UUID().uuidString.lowercased(), "title":template?.name ?? "", "content":template?.html ?? "", "tags":[String](), "pinned":false, "createdAt":now, "modifiedAt":now])
+        let item = NotebookItem(raw:["id":UUID().uuidString.lowercased(), "title":template?.name ?? "", "content":template?.html ?? "", "tags":noteTag.map { [$0] } ?? [String](), "pinned":false, "createdAt":now, "modifiedAt":now])
         section = .notes; newNote = item; selectedNote = item.id
     }
 }

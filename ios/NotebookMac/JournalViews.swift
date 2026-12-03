@@ -128,7 +128,7 @@ struct JournalDetail: View {
                 .fixedSize().tint(item.mood.tint).help("How was the day?")
             }
             .padding(.horizontal, MacStyle.pagePadding).padding(.top, 24)
-            TagField(tags:$tags, onCommit:commitTags).padding(.horizontal, MacStyle.pagePadding).padding(.top, 10)
+            TagField(tags:$tags, suggestions:tagCounts(model.journal.map(\.tags)).map(\.tag), onCommit:commitTags).padding(.horizontal, MacStyle.pagePadding).padding(.top, 10)
             NoteEditor(html:item.content, media:media, command:$command) { draft.change("content", $0) }
         }
         .toolbar {
