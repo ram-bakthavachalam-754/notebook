@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notebook Home — mock</title>
+<style>
+  :root {
+    --bg: #ececec; --window: #ffffff; --bar: rgba(255,255,255,.82); --list: #f6f6f6;
+    --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6; --line: rgba(0,0,0,.09);
+    --tile: #ffffff; --tile-line: rgba(0,0,0,.08); --hover: rgba(0,0,0,.045); --sel: rgba(0,0,0,.09);
+    --accent: #0a6cff; --up: #1f9d4c; --down: #d93025; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.05);
+    --page: #f5f5f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1012; --window: #1e2022; --bar: rgba(30,32,34,.85); --list: #232527;
+      --text: #f2f2f4; --text2: #a0a0a6; --text3: #6c6c72; --line: rgba(255,255,255,.1);
+      --tile: #27292c; --tile-line: rgba(255,255,255,.08); --hover: rgba(255,255,255,.06); --sel: rgba(255,255,255,.12);
+      --accent: #4c9bff; --up: #3ccf6e; --down: #ff6b5e; --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --page: #1a1c1e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+  .note { max-width: 1180px; margin: 18px auto 10px; padding: 0 16px; color: var(--text2); font-size: 12px; }
+  .note b { color: var(--text); font-weight: 600; }
+  kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--window); }
+  .window { max-width: 1180px; height: 780px; margin: 0 auto 28px; background: var(--window); border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.18); overflow: hidden; display: flex; flex-direction: column; }
+  /* toolbar */
+  .toolbar { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--bar); border-bottom: 1px solid var(--line); position: relative; }
+  .lights { display: flex; gap: 8px; margin-right: 8px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+  .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+  .tbtn { height: 30px; min-width: 32px; padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 15px; background: var(--hover); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
+  .tbtn:hover { background: var(--sel); }
+  .tbtn svg { width: 16px; height: 16px; }
+  .tbtn .chev { width: 10px; height: 10px; color: var(--text2); }
+  .spacer { flex: 1; }
+  .search { height: 30px; width: 240px; border-radius: 15px; background: var(--hover); display: flex; align-items: center; gap: 6px; padding: 0 11px; color: var(--text2); }
+  .search svg { width: 14px; height: 14px; }
+  .menu { position: absolute; top: 46px; left: 128px; width: 230px; background: var(--window); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 34px rgba(0,0,0,.22); padding: 5px; z-index: 5; display: none; }
+  .menu.open { display: block; }
+  .menu button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 5px 8px; border: 0; background: none; color: var(--text); font: inherit; border-radius: 6px; cursor: pointer; text-align: left; }
+  .menu button:hover { background: var(--accent); color: #fff; }
+  .menu button:hover .ico, .menu button:hover .key { color: #fff; }
+  .menu .key { margin-left: auto; color: var(--text3); font-size: 12px; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .ico { width: 16px; height: 16px; flex: none; }
+  /* home */
+  .view { flex: 1; min-height: 0; display: none; }
+  .view.on { display: flex; }
+  #home { overflow: auto; background: var(--page); flex-direction: column; }
+  .home-inner { width: 100%; max-width: 1040px; margin: 0 auto; padding: 30px 28px 36px; }
+  .hello { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
+  .date { color: var(--text2); font-size: 14px; margin-top: 2px; }
+  .ask { margin: 20px 0 22px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 14px; border-radius: 12px; background: var(--tile); border: 1px solid var(--tile-line); box-shadow: var(--shadow); cursor: text; }
+  .ask span { color: var(--text2); font-size: 14px; flex: 1; }
+  .ask .send { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
+  .ask .send svg { width: 14px; height: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 880px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .search { display: none; } }
+  .tile { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 14px 10px; cursor: pointer; display: flex; flex-direction: column; min-height: 178px; text-align: left; color: inherit; font: inherit; transition: transform .12s ease, box-shadow .12s ease; }
+  .tile:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(0,0,0,.06), 0 10px 26px rgba(0,0,0,.09); }
+  .tile:focus-visible, .tbtn:focus-visible, .row:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+  .tile.wide { grid-column: span 2; }
+  @media (max-width: 560px) { .tile.wide { grid-column: auto; } }
+  .thead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .badge { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: #fff; flex: none; }
+  .badge svg { width: 15px; height: 15px; }
+  .tname { font-size: 14px; font-weight: 600; }
+  .tmeta { margin-left: auto; color: var(--text2); font-size: 12px; }
+  .item { padding: 5px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+  .item:first-of-type { border-top: 0; }
+  .item .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+  .item .s { color: var(--text2); font-size: 12px; flex: none; }
+  .big { font-size: 26px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--text2); font-size: 12px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .num { font-variant-numeric: tabular-nums; }
+  .spark { width: 100%; height: 54px; margin-top: auto; display: block; }
+  .quiet { color: var(--text2); margin-top: 2px; }
+  .heat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 2px; flex: 1; }
+  .heat div { border-radius: 5px; color: #fff; font-size: 11px; font-weight: 600; padding: 5px 6px; display: flex; flex-direction: column; justify-content: space-between; min-height: 44px; }
+  /* section */
+  .listcol { width: 300px; flex: none; background: var(--list); border-right: 1px solid var(--line); overflow: auto; padding: 8px; }
+  .lhead { padding: 6px 8px 8px; color: var(--text2); font-size: 12px; font-weight: 600; }
+  .row { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .row:hover { background: var(--hover); }
+  .row.sel { background: var(--sel); }
+  .row b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row span { display: block; color: var(--text2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .detail { flex: 1; min-width: 0; overflow: auto; padding: 30px 40px; }
+  .detail h1 { font-size: 24px; font-weight: 700; margin: 0 0 4px; letter-spacing: -.01em; }
+  .detail .meta { color: var(--text2); margin-bottom: 18px; }
+  .detail p { font-size: 15px; line-height: 1.6; max-width: 62ch; margin: 0 0 12px; }
+  .hint { margin-top: 26px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--text2); max-width: 62ch; }
+  @media (max-width: 700px) { .listcol { width: 200px; } .detail { padding: 22px 18px; } .window { height: 720px; } }
+</style>
+</head>
+<body>
+<p class="note"><b>Mock of the proposed navigation.</b> No sidebar: Home shows a live tile per section; inside a section the toolbar has a Home button and a section menu. Click any tile, then use the toolbar to move around. In this mock, press <kbd>0</kbd> for Home and <kbd>1</kbd>–<kbd>9</kbd> for sections (⌘0 and ⌘1–9 in the app). Follows your light or dark setting.</p>
+
+<div class="window">
+  <div class="toolbar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <button class="tbtn" id="homeBtn" title="Home (⌘0)" aria-label="Home"></button>
+    <button class="tbtn" id="switchBtn" title="Switch section" aria-haspopup="true"></button>
+    <div class="spacer"></div>
+    <button class="tbtn" id="newBtn" title="New" aria-label="New"></button>
+    <div class="search" id="search"></div>
+    <div class="menu" id="menu" role="menu"></div>
+  </div>
+
+  <div class="view on" id="home">
+    <div class="home-inner">
+      <div class="hello">Good afternoon</div>
+      <div class="date">Wednesday, December 2</div>
+      <div class="ask" data-go="agent"><span>Ask about your notes, journal, finances or documents…</span><div class="send" id="send"></div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+
+  <div class="view" id="section">
+    <div class="listcol" id="list"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+</div>
+
+<script>
+const I = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
+  notes: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M4 9h16M8 13h8M8 16h5"/>',
+  journal: '<path d="M6 4h11a1 1 0 0 1 1 1v15H7.5A1.5 1.5 0 0 1 6 18.5z"/><path d="M6 18.5A1.5 1.5 0 0 1 7.5 17H18"/>',
+  finance: '<path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-6"/>',
+  trading: '<path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/>',
+  explore: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  news: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 12.5h8M8 16h4"/>',
+  links: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  documents: '<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/>',
+  agent: '<path d="M12 4v4M12 16v4M4 12h4M16 12h4"/><path d="m12 9 1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>'
+};
+const svg = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+
+const S = [
+  { id:'notes', name:'Notes', color:'#f0932b', meta:'7 notes', search:'Search notes', rows:[
+    ['Q4 planning','3:02 PM · Goals: ship the native Mac app…'],['Reading list','Yesterday · Books to read before the end of the year'],['Kitchen remodel ideas','Monday · Open shelving on the left wall'],['Trip to Kyoto','Saturday · Fushimi Inari at sunrise'],['Meeting notes — design review','Friday · Simplify the sidebar'],['Sourdough','Thursday · 500 g flour, 350 g water']] },
+  { id:'journal', name:'Journal', color:'#e84a7a', meta:'6 entries', search:'Search entries', rows:[
+    ['Wednesday, December 2','Happy · Long walk by the bay this morning'],['Tuesday, December 1','Amazing · Dinner with the whole family'],['Sunday, November 29','Okay · Quiet day, caught up on reading'],['Thursday, November 26','Stressed · Deadline crunch']] },
+  { id:'finance', name:'Finance', color:'#2fa84f', meta:'3 accounts', search:'Search holdings', rows:[
+    ['All Accounts','$121,480.20 · +$612.40 today'],['Brokerage','$84,210.55 · 3 holdings'],['Roth IRA','$22,820.00 · 2 holdings'],['401(k)','$14,449.65 · 2 holdings']] },
+  { id:'trading', name:'Trading', color:'#14a3a8', meta:'2 alerts', search:'Search alerts', rows:[
+    ['Overview','2 alerts to buy · $10,000 available'],['Watchlist','AAPL, NVDA, TSLA, AMD'],['NVDA · buy shares','Stop $144 · target $168'],['AMD · call spread','Exit by Dec 18']] },
+  { id:'explore', name:'Explore', color:'#2f9fd8', meta:'S&P 500', search:'Industries, companies or tickers', rows:[
+    ['All of the S&P 500','503 companies · −0.4% today'],['Information Technology','−1.1%'],['Health Care','+0.6%'],['Financials','+0.3%'],['Energy','+0.9%']] },
+  { id:'news', name:'News', color:'#e5484d', meta:'Updated 4:40 PM', search:'Search headlines', rows:[
+    ['Chipmakers slide as export rules widen','Reuters · 1h'],['Apple fair value lifts as analysts split on margins','Yahoo Finance · 3h'],['Kyoto limits autumn crowds at major shrines','NHK · 5h'],['Open-source local models close the gap','Hacker News · 6h']] },
+  { id:'links', name:'Links', color:'#3478f6', meta:'4 links', search:'Search links', rows:[
+    ['macOS — Apple','apple.com · 4 minutes ago'],['Human Interface Guidelines','developer.apple.com · 20 hours ago'],['Saturn — Wikipedia','en.wikipedia.org · yesterday'],['Technology — The New York Times','nytimes.com · 2 days ago']] },
+  { id:'documents', name:'Documents', color:'#6b5ce7', meta:'1 document', search:'Search documents and their text', rows:[
+    ['Lease renewal.txt','Text · 246 bytes · text ready']] },
+  { id:'agent', name:'Agent', color:'#a445d6', meta:'2 conversations', search:'Search conversations', rows:[
+    ['New conversation','Ask, explore, or get something done'],['How did my portfolio do this month?','Yesterday'],['Plan a weekend in Kyoto','Saturday']] }
+];
+const byId = Object.fromEntries(S.map(s => [s.id, s]));
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const items = (s, n) => s.rows.slice(0, n).map(r => `<div class="item"><span class="t">${esc(r[0])}</span><span class="s">${esc(r[1].split(' · ')[0])}</span></div>`).join('');
+const head = s => `<div class="thead"><div class="badge" style="background:${s.color}">${svg(s.id,'')}</div><span class="tname">${s.name}</span><span class="tmeta">${s.meta}</span></div>`;
+
+const body = {
+  finance: () => `<div class="big">$121,480.20</div><div class="sub num"><span class="up">+$612.40 (0.51%)</span> today · <span class="up">+$16,812</span> since Oct 4</div>
+    <svg class="spark" viewBox="0 0 300 54" preserveAspectRatio="none" aria-label="Value over 60 days"><path d="M0 46 C30 30 50 28 80 34 S130 30 160 16 S220 22 250 12 S285 4 300 3" fill="none" stroke="var(--up)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`,
+  trading: () => `<div class="item"><span class="t"><b>NVDA</b> · buy shares</span><span class="s">waiting</span></div><div class="item"><span class="t"><b>AMD</b> · call spread</span><span class="s">waiting</span></div><div class="quiet sub" style="margin-top:auto">$10,000 available · market closed</div>`,
+  explore: () => `<div class="heat">${[['Tech','−1.1%','#c2413b'],['Health','+0.6%','#3c9a5c'],['Financials','+0.3%','#5aa873'],['Energy','+0.9%','#2f8a4f'],['Cons. disc.','−0.7%','#cf6a62'],['Industrials','+0.1%','#7fb590'],['Comm.','−0.2%','#d99a94'],['Utilities','+0.4%','#4ea169']].map(h => `<div style="background:${h[2]}"><span>${h[0]}</span><span class="num">${h[1]}</span></div>`).join('')}</div>`,
+  journal: () => `<div class="item"><span class="t"><b>Today</b> · Long walk by the bay this morning. Finished the timestamp fix…</span></div><div class="item"><span class="t">Tue · Dinner with the whole family</span><span class="s">Amazing</span></div><div class="item"><span class="t">Sun · Quiet day, caught up on reading</span><span class="s">Okay</span></div>`,
+  agent: () => `<div class="item"><span class="t">How did my portfolio do this month?</span><span class="s">Yesterday</span></div><div class="item"><span class="t">Plan a weekend in Kyoto</span><span class="s">Saturday</span></div><div class="quiet sub" style="margin-top:auto">Or type in the box above</div>`
+};
+
+document.getElementById('grid').innerHTML = S.map(s =>
+  `<button class="tile${s.id === 'news' ? ' wide' : ''}" data-go="${s.id}">${head(s)}${(body[s.id] || (() => items(s, 4)))()}</button>`).join('');
+
+// toolbar
+const $ = id => document.getElementById(id);
+$('homeBtn').innerHTML = svg('home');
+$('newBtn').innerHTML = svg('plus');
+$('send').innerHTML = svg('up', '');
+$('menu').innerHTML = `<button data-go="home">${svg('home')}Home<span class="key">⌘0</span></button><hr>` +
+  S.map((s, i) => `<button data-go="${s.id}"><span style="color:${s.color};display:flex">${svg(s.id)}</span>${s.name}<span class="key">⌘${i + 1}</span></button>`).join('');
+
+let current = 'home';
+function go(id) {
+  current = id; $('menu').classList.remove('open');
+  const home = id === 'home', s = byId[id];
+  $('home').classList.toggle('on', home); $('section').classList.toggle('on', !home);
+  $('homeBtn').style.display = home ? 'none' : '';
+  $('newBtn').style.display = home ? 'none' : '';
+  $('switchBtn').innerHTML = home ? `${svg('home')}Home${svg('chev','chev')}` : `<span style="color:${s.color};display:flex">${svg(s.id)}</span>${s.name}${svg('chev','chev')}`;
+  $('search').innerHTML = svg('search') + (home ? 'Search everything' : s.search);
+  if (!home) { renderList(s, 0); }
+}
+function renderList(s, sel) {
+  $('list').innerHTML = `<div class="lhead">${s.meta}</div>` + s.rows.map((r, i) => `<button class="row${i === sel ? ' sel' : ''}" data-row="${i}"><b>${esc(r[0])}</b><span>${esc(r[1])}</span></button>`).join('');
+  const r = s.rows[sel];
+  $('detail').innerHTML = `<h1>${esc(r[0])}</h1><div class="meta">${esc(r[1])}</div>
+    <p>This is where the ${s.name} detail goes, exactly as it is today.</p>
+    <div class="hint">With the sidebar gone, ${s.name} has two columns instead of three, so this pane is about 210 points wider. The list on the left is the section's own list; the toolbar's <b>Home</b> button and <b>${s.name}</b> menu replace the sidebar.</div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go]'), row = e.target.closest('[data-row]');
+  if (e.target.closest('#switchBtn')) { $('menu').classList.toggle('open'); return; }
+  if (e.target.closest('#homeBtn')) { go('home'); return; }
+  if (t) { go(t.dataset.go); return; }
+  if (row) { renderList(byId[current], +row.dataset.row); return; }
+  $('menu').classList.remove('open');
+});
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '0' || e.key === 'Escape') go('home');
+  else if (/^[1-9]$/.test(e.key)) go(S[+e.key - 1].id);
+});
+go('home');
+</script>
+</body>
+</html>

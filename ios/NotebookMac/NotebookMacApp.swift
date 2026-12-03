@@ -58,6 +58,7 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
                 Button("New Journal Entry") { NotificationCenter.default.post(name:.notebookNewEntry, object:nil) }.keyboardShortcut("n", modifiers:[.command, .shift])
             }
             CommandGroup(before:.sidebar) {
+                Button("Home") { NotificationCenter.default.post(name:.notebookShowSection, object:MacRoot.home) }.keyboardShortcut("0")
                 ForEach(Array(MacSection.visible(model?.agent.policy).enumerated()), id:\.offset) { index, item in
                     Button(item.title) { NotificationCenter.default.post(name:.notebookShowSection, object:item.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
                 }
@@ -131,7 +132,7 @@ enum MacSection: String, CaseIterable, Identifiable {
         case .money: .green
         }
     }
-    /// The sidebar groups sections under these headings, in this order.
+    /// The section menu groups sections under these headings, in this order.
     var group: String {
         switch self {
         case .notes, .journal: "Notebook"
@@ -155,31 +156,58 @@ struct MacRoot: View {
         self.model = model
         _finance = StateObject(wrappedValue:FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ [weak model] in model?.unlocked ?? false }))
     }
-    @State private var section: MacSection? = .notes
+    /// The section on screen; none is Home, where Notebook opens.
+    @State private var section: MacSection?
+    static let home = "home"
     @State private var selectedNote: String?
     @State private var newNote: NotebookItem?
     @State private var selectedEntry: String?
     @State private var newEntry: NotebookItem?
     var body: some View { withAlerts(withEvents(split)) }
-    private var split: some View {
-        NavigationSplitView {
-            List(selection:$section) {
-                let visible = MacSection.visible(model.agent.policy)
+    private var visible: [MacSection] { MacSection.visible(model.agent.policy) }
+    /// Home, or a section as its list and what's chosen in it. There's no
+    /// sidebar of sections: Home's tiles, the toolbar's Home button and
+    /// section menu, and ⌘0–⌘9 move between them.
+    @ViewBuilder private var split: some View {
+        if let section, visible.contains(section) {
+            NavigationSplitView {
+                content.listStyle(.inset).toolbar { sectionNavigation(section) }
+            } detail: {
+                // A page with no title of its own is named for its section.
+                detail.navigationTitle(name(section))
+            }
+        } else {
+            NavigationStack { MacHome(model:model, finance:finance, sections:visible, actions:homeActions) }
+        }
+    }
+    @ToolbarContentBuilder private func sectionNavigation(_ current: MacSection) -> some ToolbarContent {
+        ToolbarItem(placement:.navigation) {
+            Button { section = nil } label: { Label("Home", systemImage:"house") }.help("Home (⌘0)")
+        }
+        ToolbarItem(placement:.navigation) {
+            Menu {
+                let visible = visible
                 ForEach(visible.reduce(into:[String]()) { if !$0.contains($1.group) { $0.append($1.group) } }, id:\.self) { group in
                     Section(group) {
                         ForEach(visible.filter { $0.group == group }) { item in
-                            Label { Text(kid && item == .agent ? "Ask" : item.title) } icon: { Image(systemName:item.icon).foregroundStyle(item.tint) }
-                                .badge(count(item)).tag(item)
+                            Button { section = item } label: { Label(name(item), systemImage:item.icon) }
                         }
                     }
                 }
-            }
-            .navigationSplitViewColumnWidth(min:180, ideal:210)
-        } content: {
-            content
-        } detail: {
-            detail
+            } label: { Label(name(current), systemImage:current.icon) }
+            .help("Go to another section")
         }
+    }
+    private func name(_ item: MacSection) -> String { kid && item == .agent ? "Ask" : item.title }
+    private var homeActions: HomeActions {
+        HomeActions(open:{ section = $0 },
+                    note:{ selectedNote = $0; section = .notes },
+                    entry:{ selectedEntry = $0; section = .journal },
+                    document:{ selectedDocument = $0; section = .documents },
+                    story:{ selectedStory = $0; section = .news },
+                    trade:{ selectedTrade = $0; section = .trading },
+                    thread:{ model.agent.select($0); section = .agent },
+                    newEntry:{ createEntry() })
     }
     private func withEvents(_ view: some View) -> some View {
         view
@@ -208,10 +236,11 @@ struct MacRoot: View {
         if MacSection.visible(model.agent.policy).contains(.notes) { createNote(template:NoteTemplate.named(note.object as? String)) }
     }
     private func showSection(_ note: Notification) {
-        if let raw = note.object as? String, let item = MacSection(rawValue:raw), MacSection.visible(model.agent.policy).contains(item) { section = item }
+        guard let raw = note.object as? String else { return }
+        if raw == Self.home { section = nil } else if let item = MacSection(rawValue:raw), visible.contains(item) { section = item }
     }
     private func keepVisibleSection() {
-        if let section, !MacSection.visible(model.agent.policy).contains(section) { self.section = MacSection.visible(model.agent.policy).first }
+        if let section, !visible.contains(section) { self.section = nil }
     }
     /// Keep a new note in place until its first save shows up in the list.
     private func notebookReloaded() {
@@ -224,7 +253,7 @@ struct MacRoot: View {
     private func runTestFlags() {
         let args = CommandLine.arguments
         setvbuf(stdout, nil, _IONBF, 0) // Test output survives the app being stopped.
-        if let i = args.firstIndex(of:"--open-note"), i + 1 < args.count { selectedNote = args[i + 1] }
+        if let i = args.firstIndex(of:"--open-note"), i + 1 < args.count { section = .notes; selectedNote = args[i + 1] }
         if let i = args.firstIndex(of:"--open-entry"), i + 1 < args.count { section = .journal; selectedEntry = args[i + 1] }
         if let i = args.firstIndex(of:"--section"), i + 1 < args.count { section = MacSection(rawValue:args[i + 1]) ?? section }
         if let i = args.firstIndex(of:"--open-document"), i + 1 < args.count { section = .documents; selectedDocument = args[i + 1] }
@@ -240,7 +269,7 @@ struct MacRoot: View {
         // --install-policy <file.json>: install a family policy by hand, as a parent's
         // published rules would arrive (versions must increase; "managed": false releases).
         if let i = args.firstIndex(of:"--install-policy"), i + 1 < args.count {
-            do { try model.agent.installPolicy(Data(contentsOf:URL(fileURLWithPath:args[i + 1]))); section = MacSection.visible(model.agent.policy).first; print("policy installed:", model.agent.kidMode ? "kid mode" : "released") }
+            do { try model.agent.installPolicy(Data(contentsOf:URL(fileURLWithPath:args[i + 1]))); section = nil; print("policy installed:", model.agent.kidMode ? "kid mode" : "released") }
             catch { print("policy not installed:", error.localizedDescription) }
         }
         MacTestHooks.run(args, model:model, finance:finance)
@@ -327,20 +356,6 @@ struct MacRoot: View {
         let now = ISO8601DateFormatter().string(from:Date())
         let item = NotebookItem(raw:["id":UUID().uuidString.lowercased(), "date":JournalDates.stored(Date()), "mood":"neutral", "content":"", "tags":[String](), "createdAt":now, "modifiedAt":now])
         section = .journal; newEntry = item; selectedEntry = item.id
-    }
-    private func count(_ item: MacSection) -> Int {
-        switch item {
-        case .notes: model.notes.count
-        case .journal: model.journal.count
-        case .finance: finance.rows("accounts").count
-        case .trading: model.trading.ideas.filter(\.pending).count
-        case .explore: 0
-        case .news: 0
-        case .links: model.links.links.count
-        case .agent: 0
-        case .documents: model.documents.documents.count
-        case .money: model.money.goals.count
-        }
     }
     /// A new note is saved only once something is typed into it.
     private func createNote(template: NoteTemplate? = nil) {

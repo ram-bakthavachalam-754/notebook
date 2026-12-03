@@ -7,6 +7,7 @@ notes, journal, finance records, chats and documents open as they are.
 
 | Section | What it does |
 | --- | --- |
+| Home (⌘0) | Where Notebook opens: a tile for each section with what's newest in it (recent notes and entries, your total and its chart, alerts waiting, sector changes, headlines, links, documents, conversations). A tile's heading opens the section; a row opens that item. Ask the agent from the box at the top (it can read your notebook from here, not change it), and search notes, journal entries, links and documents. There's no sidebar: in a section, the toolbar's Home button and section menu, and ⌘1–⌘9, take you elsewhere. |
 | Notes (⌘1) | Searchable list with pinned notes first; title, tags, bold, italic, heading and lists; pin, delete, keep one version of a conflict. ⌘N for a new note. Teleprompter (⇧⌘T): the note's text scrolls up a panel at the top of the screen, under the camera, floating over any app or call; Notebook's windows hide until Done. Space plays and pauses, drag scrubs, sliders set pace and size, and a mirror switch suits a glass rig. |
 | Journal (⌘2) | Entries by month with mood and photo thumbnails; date, mood, tags, formatting and photos. ⇧⌘N for today's entry. |
 | Finance (⌘3) | Accounts and the holdings in each: value, cash, today, total gain; sortable holdings; a page per ticker with its chart, accounts, transactions, key numbers (market cap, P/E, 52-week range, earnings, analysts), technicals, Trading alerts and watchlist, news and company profile (the same page opens from Trading); add and edit accounts and buys, sells or existing holdings of stocks, calls and puts (with Robinhood connected, the expirations and strikes come from its option chain with live quotes). Prices refresh on their own while Finance is open: every 15 seconds in real time with Robinhood connected (Settings → Trading), otherwise from Yahoo Finance. |
@@ -42,7 +43,7 @@ cp ~/Documents/Notebook\ Backups/<backup>/Application\ Support/notebook.sqlite /
 open -n --env NOTEBOOK_DATA_ROOT=/tmp/nbtest build/mac/Build/Products/Debug/Notebook.app
 ```
 
-Check that the Notes, Journal and Documents counts in the sidebar match the
+Check that the Notes, Journal and Documents counts on Home's tiles match the
 "current" column of the backup summary. The "records ever" column also counts
 deleted ones, so it's higher. Then open some older notes with formatting,
 photos or tables, and try each section. Edits stay in the copy.

@@ -21,6 +21,8 @@ private func heat(_ change: Double?, _ period: String, dark: Bool) -> Color {
     let c = (0..<3).map { (flat[$0] + (to[$0] - flat[$0]) * amount) / 255 }
     return Color(red:c[0], green:c[1], blue:c[2])
 }
+/// The heat map's color for a change, for the Home tile.
+func exploreHeat(_ change: Double?, _ period: String, dark: Bool) -> Color { heat(change, period, dark:dark) }
 private extension ExploreGroup {
     /// The code a selection id points into, for expanding the list.
     static func code(_ id: String) -> String { String(id.dropFirst(2)) }
