@@ -95,7 +95,8 @@ natively against Trading's own model, so the numbers match the screen:
   premium when you ask it to log an option trade in Finance.
 - `trading_update` (with **Allow edits**): add or remove watchlist symbols,
   change settings (including the minimum volume and market cap research
-  uses), log that you bought or sold an alert, skip or delete one. Settings
+  uses), log that you bought or sold an alert, correct a logged trade's
+  quantity or prices (`edit`), skip or delete one. Settings
   are checked (positive budget, percentages up to 100).
 
 Research itself runs only from Trading, on its schedule or with Research Now,

@@ -221,12 +221,19 @@ struct TradeIdeaDetail: View {
     @State private var buying = false
     @State private var selling = false
     @State private var deleting = false
+    @State private var editing = false
     var body: some View {
         ScrollView { page }
         .toolbar { Button(role:.destructive) { deleting = true } label: { Label("Delete Alert", systemImage:"trash") }.help("Delete this alert and any trade you logged for it") }
         .confirmationDialog("Delete this alert?", isPresented:$deleting) { Button("Delete", role:.destructive) { trading.delete(idea) } } message: { Text(idea.real == nil ? "It leaves your list." : "Your logged trade leaves your profit and record too.") }
-        .sheet(isPresented:$buying) { TradeEntry(title:"I bought this", quantity:String(Int(idea.number("quantity"))), price:String(format:"%.2f", trading.value(idea) ?? idea.number("unitCost")), unit:idea.isOption ? "Price per contract share (the quoted price)" : "Price per share", askQuantity:true) { q, p in trading.recordReal(idea, quantity:q, price:p) } }
-        .sheet(isPresented:$selling) { TradeEntry(title:"I sold this", quantity:"", price:String(format:"%.2f", trading.value(idea) ?? 0), unit:idea.isOption ? "Price per contract share" : "Price per share", askQuantity:false) { _, p in trading.closeReal(idea, price:p) } }
+        .sheet(isPresented:$buying) { TradeEntry(title:"I bought this", quantity:String(Int(idea.number("quantity"))), price:String(format:"%.2f", trading.value(idea) ?? idea.number("unitCost")), unit:idea.isOption ? "Price per contract share (the quoted price)" : "Price per share", askQuantity:true) { q, p, _ in trading.recordReal(idea, quantity:q, price:p) } }
+        .sheet(isPresented:$selling) { TradeEntry(title:"I sold this", quantity:"", price:String(format:"%.2f", trading.value(idea) ?? 0), unit:idea.isOption ? "Price per contract share" : "Price per share", askQuantity:false) { _, p, _ in trading.closeReal(idea, price:p) } }
+        .sheet(isPresented:$editing) {
+            let real = idea.real ?? [:], n = { (key: String) in (real[key] as? NSNumber)?.doubleValue ?? 0 }
+            TradeEntry(title:"Edit trade", quantity:n("quantity").formatted(.number.grouping(.never)), price:String(format:"%.2f", n("price")),
+                       unit:idea.isOption ? "Bought at, per contract share" : "Bought at, per share", askQuantity:true,
+                       closePrice:idea.realOpen ? nil : String(format:"%.2f", n("closePrice"))) { q, p, c in trading.editReal(idea, quantity:q, price:p, closePrice:c) }
+        }
         .task(id:idea.ticker) { candles = await YahooFinance.candles(idea.ticker) }
     }
     /// The page without scrolling (also drawn to an image when checking the layout).
@@ -306,7 +313,10 @@ struct TradeIdeaDetail: View {
                     if let result { Text(signed(result)).font(.headline).monospacedDigit().foregroundStyle(result >= 0 ? .green : .red) }
                 }
                 Text("You bought \(AmountPrivacy.quantity(quantity)) at \(money(paid))" + (idea.realOpen && value != nil ? "; now \(amount(value!))." : ".")).font(.callout).monospacedDigit()
-                if idea.realOpen { Button("I Sold This…") { selling = true } }
+                HStack {
+                    if idea.realOpen { Button("I Sold This…") { selling = true } }
+                    Button("Edit Trade…") { editing = true }.help("Correct the quantity or prices you logged")
+                }
             } else {
                 Text(["skipped":"You skipped this alert.", "stop":"Ended: \(idea.ticker) reached the stop before you bought.", "target":"Ended: \(idea.ticker) reached the target before you bought.",
                       "time":"Ended: its time ran out.", "stale":"Ended after two trading days without a buy."][idea.text("passed")] ?? "Ended.").font(.headline)
@@ -339,14 +349,17 @@ private struct TradeEntry: View {
     @State var price: String
     let unit: String
     let askQuantity: Bool
-    let save: (Double, Double) -> Void
+    /// Asked only when correcting a trade already sold.
+    @State var closePrice: String? = nil
+    let save: (Double, Double, Double?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     var body: some View {
-        EditorSheet(title:title, width:420, height:askQuantity ? 260 : 220) {
+        EditorSheet(title:title, width:420, height:(askQuantity ? 260 : 220) + (closePrice == nil ? 0 : 40)) {
             Section {
                 if askQuantity { TextField("Quantity", text:$quantity) }
                 TextField(unit, text:$price)
+                if closePrice != nil { TextField("Sold at", text:Binding { closePrice ?? "" } set: { closePrice = $0 }) }
             } footer: { if let problem { Text(problem).foregroundStyle(.red) } }
         } actions: {
             Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -357,7 +370,12 @@ private struct TradeEntry: View {
         let q = askQuantity ? Double(quantity.trimmingCharacters(in:.whitespaces)) : 1
         guard let q, q > 0 else { problem = "Enter how many you bought."; return }
         guard let p = parsePrice(price) else { problem = "Enter the price, like 4.20."; return }
-        save(q, p); dismiss()
+        var c: Double?
+        if let closePrice {
+            guard let sold = parsePrice(closePrice) else { problem = "Enter the price it sold for, like 4.20."; return }
+            c = sold
+        }
+        save(q, p, c); dismiss()
     }
 }
 

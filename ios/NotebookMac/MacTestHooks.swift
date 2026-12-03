@@ -223,6 +223,8 @@ import WebKit
         check("holding shows profit when priced", ((holding["alerts"] as? [[String:Any]])?.first?["profit"]) != nil)
         check("sold closes it", await run("trading_update", ["action":"sold", "id":"t-idea", "price":210])["success"] as? Bool == true && trading.idea("t-idea")?.status == "Sold")
         check("sold profit is 45", ((await run("trading_alerts", ["status":"sold"])["alerts"] as? [[String:Any]])?.first?["profit"] as? NSNumber)?.doubleValue == 45)
+        check("edit corrects the quantity", await run("trading_update", ["action":"edit", "id":"t-idea", "quantity":8])["success"] as? Bool == true)
+        check("edited profit is 72", ((await run("trading_alerts", ["status":"sold"])["alerts"] as? [[String:Any]])?.first?["profit"] as? NSNumber)?.doubleValue == 72)
         check("delete removes it", await run("trading_update", ["action":"delete", "id":"t-idea"])["success"] as? Bool == true && trading.idea("t-idea") == nil)
         exit(0)
     }

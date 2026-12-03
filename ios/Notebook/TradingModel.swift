@@ -159,6 +159,15 @@ struct ResearchNote: Identifiable, Codable, Hashable {
         real["status"] = "closed"; real["closePrice"] = price; real["closedAt"] = ISO8601DateFormatter().string(from:Date())
         idea.raw["real"] = real; save(idea)
     }
+    /// Fix a logged trade: how many you bought, what you paid and, once sold,
+    /// what you sold for. The dates stay as they were.
+    func editReal(_ idea: TradeIdea, quantity: Double, price: Double, closePrice: Double?) {
+        guard var real = idea.real else { return }
+        var idea = idea
+        real["quantity"] = quantity; real["price"] = price
+        if let closePrice, !idea.realOpen { real["closePrice"] = closePrice }
+        idea.raw["real"] = real; save(idea)
+    }
     /// You're not taking it (or it ran out): it leaves your to-do list.
     func pass(_ idea: TradeIdea, reason: String = "skipped") {
         guard idea.pending else { return }
@@ -685,6 +694,17 @@ extension TradingModel {
             guard let price = number("price"), price >= 0 else { throw NotebookError.message("Give the price it sold for.") }
             closeReal(idea, price:price)
             label = "Sold \(idea.ticker) at \(price.formatted(.currency(code:"USD")))"
+        case "edit":
+            let idea = try alert()
+            guard let real = idea.real else { throw NotebookError.message("This alert has no logged trade to edit. Use bought first.") }
+            let quantity = number("quantity") ?? (real["quantity"] as? NSNumber)?.doubleValue ?? 0
+            let price = number("price") ?? (real["price"] as? NSNumber)?.doubleValue ?? 0
+            let closePrice = number("closePrice")
+            guard quantity > 0, price > 0 else { throw NotebookError.message("The quantity and price must be above 0.") }
+            if closePrice != nil, idea.realOpen { throw NotebookError.message("closePrice is only for a trade already sold.") }
+            if let closePrice, closePrice < 0 { throw NotebookError.message("closePrice can't be negative.") }
+            editReal(idea, quantity:quantity, price:price, closePrice:closePrice)
+            label = "Corrected the \(idea.ticker) trade: \(quantity.formatted()) at \(price.formatted(.currency(code:"USD")))"
         case "skip":
             let idea = try alert()
             guard idea.pending else { throw NotebookError.message("Only an alert waiting to be bought can be skipped.") }

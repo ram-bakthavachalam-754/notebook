@@ -83,7 +83,9 @@ waits until you skip or sell something. There is no daily limit on alerts.
 1. **Buy:** each new idea is a notification ("Buy 20 NVDA shares at about
    $182") and goes under To Buy, with the plan and the reasons. Buy at your
    broker if it still looks right, then choose I Bought This… with the
-   quantity and price you got. Or choose Skip.
+   quantity and price you got. Or choose Skip. The quantity in the alert is
+   only what fits your risk rules (see Sizing); log what you actually bought.
+   Edit Trade… on a logged trade corrects the quantity and the prices.
 2. **Sell:** while the market is open, Notebook checks prices every five
    minutes. When something you bought reaches its stop, its target or its exit
    date, you get a "Sell" notification. Options are due out four days before
