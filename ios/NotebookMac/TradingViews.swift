@@ -225,14 +225,16 @@ struct TradeIdeaDetail: View {
     var body: some View {
         ScrollView { page }
         .toolbar { Button(role:.destructive) { deleting = true } label: { Label("Delete Alert", systemImage:"trash") }.help("Delete this alert and any trade you logged for it") }
-        .confirmationDialog("Delete this alert?", isPresented:$deleting) { Button("Delete", role:.destructive) { trading.delete(idea) } } message: { Text(idea.real == nil ? "It leaves your list." : "Your logged trade leaves your profit and record too.") }
-        .sheet(isPresented:$buying) { TradeEntry(title:"I bought this", quantity:String(Int(idea.number("quantity"))), price:String(format:"%.2f", trading.value(idea) ?? idea.number("unitCost")), unit:idea.isOption ? "Price per contract share (the quoted price)" : "Price per share", askQuantity:true) { q, p, _ in trading.recordReal(idea, quantity:q, price:p) } }
-        .sheet(isPresented:$selling) { TradeEntry(title:"I sold this", quantity:"", price:String(format:"%.2f", trading.value(idea) ?? 0), unit:idea.isOption ? "Price per contract share" : "Price per share", askQuantity:false) { _, p, _ in trading.closeReal(idea, price:p) } }
+        .confirmationDialog("Delete this alert?", isPresented:$deleting) { Button("Delete", role:.destructive) { trading.delete(idea) } } message: { Text(idea.real == nil ? "It leaves your list." : "Your logged trade leaves your profit and record too" + ((idea.real?["financeTransactions"] as? [String:String])?.isEmpty == false ? ", and its transactions leave Finance." : ".")) }
+        .sheet(isPresented:$buying) { TradeEntry(title:"I bought this", quantity:String(Int(idea.number("quantity"))), price:String(format:"%.2f", trading.value(idea) ?? idea.number("unitCost")), unit:idea.isOption ? "Price per contract share (the quoted price)" : "Price per share", askQuantity:true,
+                                                       accounts:trading.financeSymbol(idea) == nil ? nil : trading.financeAccounts, account:trading.defaultFinanceAccount) { q, p, _, a in trading.recordReal(idea, quantity:q, price:p, account:a) } }
+        .sheet(isPresented:$selling) { TradeEntry(title:"I sold this", quantity:"", price:String(format:"%.2f", trading.value(idea) ?? 0), unit:idea.isOption ? "Price per contract share" : "Price per share", askQuantity:false) { _, p, _, _ in trading.closeReal(idea, price:p) } }
         .sheet(isPresented:$editing) {
             let real = idea.real ?? [:], n = { (key: String) in (real[key] as? NSNumber)?.doubleValue ?? 0 }
             TradeEntry(title:"Edit trade", quantity:n("quantity").formatted(.number.grouping(.never)), price:String(format:"%.2f", n("price")),
                        unit:idea.isOption ? "Bought at, per contract share" : "Bought at, per share", askQuantity:true,
-                       closePrice:idea.realOpen ? nil : String(format:"%.2f", n("closePrice"))) { q, p, c in trading.editReal(idea, quantity:q, price:p, closePrice:c) }
+                       closePrice:idea.realOpen ? nil : String(format:"%.2f", n("closePrice")),
+                       accounts:trading.financeSymbol(idea) == nil ? nil : trading.financeAccounts, account:real["financeAccount"] as? String ?? "") { q, p, c, a in trading.editReal(idea, quantity:q, price:p, closePrice:c, account:a) }
         }
         .task(id:idea.ticker) { candles = await YahooFinance.candles(idea.ticker) }
     }
@@ -313,6 +315,13 @@ struct TradeIdeaDetail: View {
                     if let result { Text(signed(result)).font(.headline).monospacedDigit().foregroundStyle(result >= 0 ? .green : .red) }
                 }
                 Text("You bought \(AmountPrivacy.quantity(quantity)) at \(money(paid))" + (idea.realOpen && value != nil ? "; now \(amount(value!))." : ".")).font(.callout).monospacedDigit()
+                if trading.financeSymbol(idea) == nil {
+                    Text("Finance doesn't track spreads, so this trade isn't in Finance.").font(.callout).foregroundStyle(.secondary)
+                } else if let account = trading.financeAccounts.first(where: { $0.id == real["financeAccount"] as? String }) {
+                    Text("Recorded in Finance, in \(account.name).").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("Not in Finance. Choose an account in Edit Trade… to add it.").font(.callout).foregroundStyle(.secondary)
+                }
                 HStack {
                     if idea.realOpen { Button("I Sold This…") { selling = true } }
                     Button("Edit Trade…") { editing = true }.help("Correct the quantity or prices you logged")
@@ -351,16 +360,30 @@ private struct TradeEntry: View {
     let askQuantity: Bool
     /// Asked only when correcting a trade already sold.
     @State var closePrice: String? = nil
-    let save: (Double, Double, Double?) -> Void
+    /// Finance accounts to record the trade in; nil when Finance can't hold it (spreads).
+    var accounts: [FinanceRow]? = nil
+    @State var account: String = ""
+    let save: (Double, Double, Double?, String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     var body: some View {
-        EditorSheet(title:title, width:420, height:(askQuantity ? 260 : 220) + (closePrice == nil ? 0 : 40)) {
+        EditorSheet(title:title, width:420, height:(askQuantity ? 260 : 220) + (closePrice == nil ? 0 : 40) + (accounts == nil ? 0 : 70)) {
             Section {
                 if askQuantity { TextField("Quantity", text:$quantity) }
                 TextField(unit, text:$price)
                 if closePrice != nil { TextField("Sold at", text:Binding { closePrice ?? "" } set: { closePrice = $0 }) }
-            } footer: { if let problem { Text(problem).foregroundStyle(.red) } }
+                if let accounts {
+                    Picker("Finance account", selection:$account) {
+                        Text("Don't add to Finance").tag("")
+                        ForEach(accounts) { Text($0.name).tag($0.id) }
+                    }
+                }
+            } footer: {
+                VStack(alignment:.leading, spacing:4) {
+                    if accounts != nil { Text(account.isEmpty ? "Finance won't show this trade." : "Finance records the buy, and the sell when you log it, in this account.").foregroundStyle(.secondary) }
+                    if let problem { Text(problem).foregroundStyle(.red) }
+                }
+            }
         } actions: {
             Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Save") { done() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
@@ -375,7 +398,7 @@ private struct TradeEntry: View {
             guard let sold = parsePrice(closePrice) else { problem = "Enter the price it sold for, like 4.20."; return }
             c = sold
         }
-        save(q, p, c); dismiss()
+        save(q, p, c, account); dismiss()
     }
 }
 

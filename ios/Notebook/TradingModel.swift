@@ -83,6 +83,8 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     var notebookModel: NotebookModel? { notebook }
     /// Stocks in Finance, set by the app; researched along with the watchlist.
     var heldTickers: [String] = []
+    /// Finance, set by the app: trades you log here are recorded there too.
+    weak var finance: FinanceModel?
     private weak var notebook: NotebookModel?
     private let store: RecordStore
     private var loop: Task<Void,Never>?
@@ -141,6 +143,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
         do { try store.save(kind:"trading", record:record); reload(); Task { await notebook?.sync() } } catch { self.error = error.localizedDescription }
     }
     func delete(_ idea: TradeIdea) {
+        var unlinked = idea; unlinked.raw["real"] = nil; syncFinance(unlinked, was:idea)
         do { try store.delete(kind:"trading", record:idea.raw); reload(); Task { await notebook?.sync() } } catch { self.error = error.localizedDescription }
     }
     func idea(_ id: String?) -> TradeIdea? { ideas.first { $0.id == id } }
@@ -148,25 +151,87 @@ struct ResearchNote: Identifiable, Codable, Hashable {
 
     // MARK: Taking and closing trades
     /// You bought it for real: how many and at what price per share (or per contract share).
-    func recordReal(_ idea: TradeIdea, quantity: Double, price: Double) {
-        var idea = idea
-        idea.raw["real"] = ["status":"open", "quantity":quantity, "price":price, "openedAt":ISO8601DateFormatter().string(from:Date())]
-        save(idea)
+    /// `account` is the Finance account to record it in ("" for none).
+    func recordReal(_ idea: TradeIdea, quantity: Double, price: Double, account: String) {
+        var idea = idea, real: [String:Any] = ["status":"open", "quantity":quantity, "price":price, "openedAt":ISO8601DateFormatter().string(from:Date())]
+        if !account.isEmpty { real["financeAccount"] = account; saveSettings(["financeAccount":account]) }
+        idea.raw["real"] = real
+        save(idea); syncFinance(idea)
     }
     func closeReal(_ idea: TradeIdea, price: Double) {
         guard var real = idea.real else { return }
         var idea = idea
         real["status"] = "closed"; real["closePrice"] = price; real["closedAt"] = ISO8601DateFormatter().string(from:Date())
-        idea.raw["real"] = real; save(idea)
+        idea.raw["real"] = real; save(idea); syncFinance(idea)
     }
-    /// Fix a logged trade: how many you bought, what you paid and, once sold,
-    /// what you sold for. The dates stay as they were.
-    func editReal(_ idea: TradeIdea, quantity: Double, price: Double, closePrice: Double?) {
+    /// Fix a logged trade: how many you bought, what you paid, once sold what
+    /// you sold for, and the Finance account it's recorded in. The dates stay.
+    func editReal(_ idea: TradeIdea, quantity: Double, price: Double, closePrice: Double?, account: String) {
         guard var real = idea.real else { return }
+        let before = idea
         var idea = idea
         real["quantity"] = quantity; real["price"] = price
         if let closePrice, !idea.realOpen { real["closePrice"] = closePrice }
-        idea.raw["real"] = real; save(idea)
+        real["financeAccount"] = account.isEmpty ? nil : account
+        idea.raw["real"] = real; save(idea); syncFinance(idea, was:before)
+    }
+
+    // MARK: Finance
+    /// Accounts in Finance a trade can be recorded in.
+    var financeAccounts: [FinanceRow] { finance?.rows("accounts") ?? [] }
+    /// The account a new buy goes to: the one used last, else one named
+    /// Robinhood, else the first brokerage account, else none.
+    var defaultFinanceAccount: String {
+        let accounts = financeAccounts
+        if let last = settings["financeAccount"] as? String, accounts.contains(where: { $0.id == last }) { return last }
+        return (accounts.first { $0.name.localizedCaseInsensitiveContains("robinhood") } ?? accounts.first { $0.text("type") == "brokerage" })?.id ?? ""
+    }
+    /// What Finance holds for this trade: the stock, or the option contract.
+    /// Spreads have a short leg, which Finance can't hold, so they stay out.
+    func financeSymbol(_ idea: TradeIdea) -> String? {
+        switch idea.vehicle {
+        case "stock": idea.ticker
+        case "call", "put": idea.legs.first?["symbol"] as? String
+        default: nil
+        }
+    }
+    /// Finance's transactions for a trade: a buy, and a sell once sold, in the
+    /// trade's account. Kept in step when the trade is edited or deleted;
+    /// `was` is the trade before the change, to find what Finance had.
+    private func syncFinance(_ idea: TradeIdea, was before: TradeIdea? = nil) {
+        guard let finance else { return }
+        let real = idea.real ?? [:]
+        let account = real["financeAccount"] as? String ?? "", symbol = financeSymbol(idea)
+        func number(_ key: String) -> Double { (real[key] as? NSNumber)?.doubleValue ?? 0 }
+        func date(_ key: String) -> String {
+            let f = DateFormatter(); f.locale = Locale(identifier:"en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+            return f.string(from:(real[key] as? String).flatMap(ISO8601DateFormatter().date) ?? Date())
+        }
+        let transactions = finance.rows("transactions")
+        var ids = (before ?? idea).real?["financeTransactions"] as? [String:String] ?? [:]
+        var changed = false
+        for side in ["buy", "sell"] {
+            let existing = ids[side].flatMap { id in transactions.first { $0.id == id } }
+            let wanted = !account.isEmpty && symbol != nil && idea.real != nil && (side == "buy" || !idea.realOpen)
+            guard wanted, let symbol else {
+                if let existing { finance.saveTransaction(existing, deleting:true) }
+                if ids.removeValue(forKey:side) != nil { changed = true }
+                continue
+            }
+            let stamp = ISO8601DateFormatter().string(from:Date())
+            var row = existing ?? FinanceRow(raw:["id":UUID().uuidString.lowercased(), "createdAt":stamp])
+            row.raw["accountId"] = account; row.raw["ticker"] = symbol; row.raw["type"] = side
+            row.raw["quantity"] = number("quantity"); row.raw["pricePerShare"] = number(side == "buy" ? "price" : "closePrice")
+            row.raw["date"] = date(side == "buy" ? "openedAt" : "closedAt")
+            if existing == nil { row.raw["notes"] = "From a Trading alert" }
+            if finance.saveTransaction(row), ids[side] != row.id { ids[side] = row.id; changed = true }
+        }
+        // Remember them on the trade as saved now (its sync heads moved on).
+        if changed, var linked = self.idea(idea.id), var real = linked.real {
+            real["financeTransactions"] = ids.isEmpty ? nil : ids
+            linked.raw["real"] = real; save(linked)
+        }
+        if let message = finance.error { error = "Finance: " + message; finance.error = nil }
     }
     /// You're not taking it (or it ran out): it leaves your to-do list.
     func pass(_ idea: TradeIdea, reason: String = "skipped") {
@@ -653,6 +718,15 @@ extension TradingModel {
             guard let id = args["id"] as? String, let idea = idea(id) else { throw NotebookError.message("Alert not found. List alerts with trading_alerts.") }
             return idea
         }
+        /// The Finance account asked for, by id or name; "none" for none.
+        func financeAccount() throws -> String? {
+            guard let wanted = (args["financeAccount"] as? String)?.trimmingCharacters(in:.whitespaces), !wanted.isEmpty else { return nil }
+            if wanted.lowercased() == "none" { return "" }
+            guard let match = financeAccounts.first(where: { $0.id == wanted || $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) else {
+                throw NotebookError.message("No Finance account named \(wanted). Accounts: " + financeAccounts.map(\.name).joined(separator:", "))
+            }
+            return match.id
+        }
         error = nil
         let label: String
         switch action {
@@ -686,7 +760,7 @@ extension TradingModel {
             let idea = try alert()
             guard idea.real == nil else { throw NotebookError.message("This alert already has a logged trade.") }
             guard let quantity = number("quantity"), quantity > 0, let price = number("price"), price > 0 else { throw NotebookError.message("Give the quantity bought and the price paid.") }
-            recordReal(idea, quantity:quantity, price:price)
+            recordReal(idea, quantity:quantity, price:price, account:try financeAccount() ?? defaultFinanceAccount)
             label = "Bought \(quantity.formatted()) \(idea.ticker) at \(price.formatted(.currency(code:"USD")))"
         case "sold":
             let idea = try alert()
@@ -703,7 +777,7 @@ extension TradingModel {
             guard quantity > 0, price > 0 else { throw NotebookError.message("The quantity and price must be above 0.") }
             if closePrice != nil, idea.realOpen { throw NotebookError.message("closePrice is only for a trade already sold.") }
             if let closePrice, closePrice < 0 { throw NotebookError.message("closePrice can't be negative.") }
-            editReal(idea, quantity:quantity, price:price, closePrice:closePrice)
+            editReal(idea, quantity:quantity, price:price, closePrice:closePrice, account:try financeAccount() ?? (real["financeAccount"] as? String ?? ""))
             label = "Corrected the \(idea.ticker) trade: \(quantity.formatted()) at \(price.formatted(.currency(code:"USD")))"
         case "skip":
             let idea = try alert()

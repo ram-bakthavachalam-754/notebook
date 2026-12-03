@@ -86,6 +86,15 @@ waits until you skip or sell something. There is no daily limit on alerts.
    quantity and price you got. Or choose Skip. The quantity in the alert is
    only what fits your risk rules (see Sizing); log what you actually bought.
    Edit Trade… on a logged trade corrects the quantity and the prices.
+
+   **In Finance:** I Bought This… also asks for a Finance account (the one
+   used last, else one named Robinhood, else the first brokerage account).
+   Finance then gets a buy transaction in that account, taking the cost out of
+   its cash, and a sell when you log I Sold This…. Edit Trade… changes both, or
+   moves them to another account; Don't add to Finance takes them out.
+   Deleting the alert deletes them too. A trade logged before this (or with
+   no account) says "Not in Finance" until you choose an account in Edit
+   Trade…. Spreads stay out of Finance, since it can't hold their short leg.
 2. **Sell:** while the market is open, Notebook checks prices every five
    minutes. When something you bought reaches its stop, its target or its exit
    date, you get a "Sell" notification. Options are due out four days before

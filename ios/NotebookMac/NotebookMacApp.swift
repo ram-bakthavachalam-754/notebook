@@ -235,7 +235,7 @@ struct MacRoot: View {
             .onChange(of:model.reloadVersion) { _, _ in notebookReloaded() }
             .onReceive(NotificationCenter.default.publisher(for:.notebookSharesChanged)) { _ in finance.reload(); model.links.reload() }
             // Trading watches prices and researches in the background while unlocked.
-            .onAppear { if !kid { model.robinhood.openURL = { NSWorkspace.shared.open($0) }; finance.robinhood = model.robinhood; model.trading.reload(); model.trading.start() } }
+            .onAppear { if !kid { model.robinhood.openURL = { NSWorkspace.shared.open($0) }; finance.robinhood = model.robinhood; model.trading.finance = finance; model.trading.reload(); model.trading.start() } }
             .onReceive(finance.$holdings) { rows in model.trading.heldTickers = rows.filter { $0.number("totalShares") > 0 && $0.raw["option"] == nil }.map { $0.text("ticker") } }
     }
     private func withAlerts(_ view: some View) -> some View {

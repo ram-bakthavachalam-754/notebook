@@ -96,7 +96,8 @@ natively against Trading's own model, so the numbers match the screen:
 - `trading_update` (with **Allow edits**): add or remove watchlist symbols,
   change settings (including the minimum volume and market cap research
   uses), log that you bought or sold an alert, correct a logged trade's
-  quantity or prices (`edit`), skip or delete one. Settings
+  quantity, prices or Finance account (`edit`), skip or delete one. Buys
+  and sells also go into Finance, in the account given or the one used last. Settings
   are checked (positive budget, percentages up to 100).
 
 Research itself runs only from Trading, on its schedule or with Research Now,

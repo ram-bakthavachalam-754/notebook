@@ -195,6 +195,12 @@ import WebKit
         try? model.store.save(kind:"trading", record:["id":"t-idea", "type":"idea", "ticker":"AAPL", "name":"Apple", "createdAt":now, "modifiedAt":now, "bullish":true, "vehicle":"stock",
                                                       "price":200, "stop":190, "target":215, "exitBy":"2099-01-01", "legs":[], "unitCost":200, "quantity":5, "summary":"Test", "reasons":[], "risks":[]])
         trading.reload()
+        // Finance, with an account for trades (kept alive here; Trading holds it weakly).
+        let finance = trading.finance ?? FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ true })
+        trading.finance = finance
+        finance.save(FinanceRow(raw:["name":"Test Robinhood", "type":"brokerage", "cashBalance":10000]), field:"accounts")
+        let testAccount = finance.rows("accounts").first { $0.name == "Test Robinhood" }?.id ?? ""
+        func financeRows() -> [FinanceRow] { finance.rows("transactions").filter { $0.text("accountId") == testAccount } }
         let overview = await run("trading_overview")
         check("overview counts the alert as buy", (overview["alerts"] as? [String:Int])?["buy"] == 1 && overview["account"] != nil)
         let open = await run("trading_alerts", ["status":"open"])
@@ -218,14 +224,21 @@ import WebKit
         check("bad setting refused", await run("trading_update", ["action":"settings", "settings":["riskPercent":500]])["error"] != nil)
         check("watch adds to the Trading watchlist", await run("trading_update", ["action":"watch", "symbols":["msft"]])["success"] as? Bool == true && trading.watchlist.contains("MSFT"))
         check("unwatch removes it", await run("trading_update", ["action":"unwatch", "symbols":["MSFT"]])["success"] as? Bool == true && !trading.watchlist.contains("MSFT"))
-        check("bought logs the trade", await run("trading_update", ["action":"bought", "id":"t-idea", "quantity":5, "price":201])["success"] as? Bool == true && trading.idea("t-idea")?.realOpen == true)
+        check("bought to an unknown account is refused", await run("trading_update", ["action":"bought", "id":"t-idea", "quantity":5, "price":201, "financeAccount":"Nope"])["error"] != nil)
+        check("bought logs the trade", await run("trading_update", ["action":"bought", "id":"t-idea", "quantity":5, "price":201, "financeAccount":"Test Robinhood"])["success"] as? Bool == true && trading.idea("t-idea")?.realOpen == true)
+        check("Finance gets the buy", financeRows().map { "\($0.text("type")) \($0.text("ticker")) \($0.number("quantity")) \($0.number("pricePerShare"))" } == ["buy AAPL 5.0 201.0"])
+        check("Finance holds 5 AAPL", finance.scopedHoldings(testAccount).first { $0.text("ticker") == "AAPL" }?.number("totalShares") == 5)
         let holding = await run("trading_alerts", ["status":"holding"])
         check("holding shows profit when priced", ((holding["alerts"] as? [[String:Any]])?.first?["profit"]) != nil)
         check("sold closes it", await run("trading_update", ["action":"sold", "id":"t-idea", "price":210])["success"] as? Bool == true && trading.idea("t-idea")?.status == "Sold")
         check("sold profit is 45", ((await run("trading_alerts", ["status":"sold"])["alerts"] as? [[String:Any]])?.first?["profit"] as? NSNumber)?.doubleValue == 45)
         check("edit corrects the quantity", await run("trading_update", ["action":"edit", "id":"t-idea", "quantity":8])["success"] as? Bool == true)
+        check("Finance gets the sell", financeRows().filter { $0.text("type") == "sell" }.map { $0.number("pricePerShare") } == [210])
         check("edited profit is 72", ((await run("trading_alerts", ["status":"sold"])["alerts"] as? [[String:Any]])?.first?["profit"] as? NSNumber)?.doubleValue == 72)
+        check("edit corrects Finance too", financeRows().map(\.raw).allSatisfy { ($0["quantity"] as? NSNumber)?.doubleValue == 8 } && financeRows().count == 2)
         check("delete removes it", await run("trading_update", ["action":"delete", "id":"t-idea"])["success"] as? Bool == true && trading.idea("t-idea") == nil)
+        check("delete removes its Finance transactions", financeRows().isEmpty)
+        if let account = finance.rows("accounts").first(where: { $0.id == testAccount }) { finance.delete(account, field:"accounts") }
         exit(0)
     }
     private static func renderTicker(_ args: [String], _ i: Int, model: NotebookModel, finance: FinanceModel) async {
