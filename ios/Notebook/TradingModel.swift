@@ -44,6 +44,14 @@ struct TradeIdea: Identifiable {
         let kind = ["call":"call", "put":"put", "callSpread":"call spread", "putSpread":"put spread"][vehicle] ?? vehicle
         return "Buy \(quantity) \(ticker) \(expiry) \(strikes) \(kind)\(quantity == 1 ? "" : "s")"
     }
+    /// A spread has two legs, priced one by one when you log it.
+    var isSpread: Bool { legs.count > 1 }
+    /// "$65 put", for naming a spread's leg.
+    func legName(_ leg: [String:Any]) -> String {
+        "$" + ((leg["strike"] as? NSNumber)?.doubleValue ?? 0).formatted(.number.precision(.fractionLength(0...2))) + " " + (leg["type"] as? String ?? "")
+    }
+    /// +1 for the leg bought, -1 for the leg sold: the net price is the sum of each leg's price times this.
+    func legSign(_ leg: [String:Any]) -> Double { leg["side"] as? String == "sell" ? -1 : 1 }
     var vehicleLabel: String { ["stock":"Shares", "call":"Call", "put":"Put", "callSpread":"Call spread", "putSpread":"Put spread"][vehicle] ?? vehicle }
     /// Profit or loss on your trade at a unit value.
     func profit(_ trade: [String:Any], at value: Double?) -> Double? {
@@ -151,27 +159,37 @@ struct ResearchNote: Identifiable, Codable, Hashable {
 
     // MARK: Taking and closing trades
     /// You bought it for real: how many and at what price per share (or per contract share).
-    /// `account` is the Finance account to record it in ("" for none).
-    func recordReal(_ idea: TradeIdea, quantity: Double, price: Double, account: String) {
+    /// `account` is the Finance account to record it in ("" for none). For a
+    /// spread, `legPrices` are each leg's price in the order of `legs`;
+    /// `price` is still the net, which profit and risk use.
+    func recordReal(_ idea: TradeIdea, quantity: Double, price: Double, legPrices: [Double]? = nil, account: String) {
         var idea = idea, real: [String:Any] = ["status":"open", "quantity":quantity, "price":price, "openedAt":ISO8601DateFormatter().string(from:Date())]
+        real["legPrices"] = legPrices
         if !account.isEmpty { real["financeAccount"] = account; saveSettings(["financeAccount":account]) }
         idea.raw["real"] = real
         save(idea); syncFinance(idea)
     }
-    func closeReal(_ idea: TradeIdea, price: Double) {
+    func closeReal(_ idea: TradeIdea, price: Double, legPrices: [Double]? = nil) {
         guard var real = idea.real else { return }
         var idea = idea
         real["status"] = "closed"; real["closePrice"] = price; real["closedAt"] = ISO8601DateFormatter().string(from:Date())
+        real["closeLegPrices"] = legPrices
         idea.raw["real"] = real; save(idea); syncFinance(idea)
     }
     /// Fix a logged trade: how many you bought, what you paid, once sold what
     /// you sold for, and the Finance account it's recorded in. The dates stay.
-    func editReal(_ idea: TradeIdea, quantity: Double, price: Double, closePrice: Double?, account: String) {
+    /// Leg prices left out are kept unless the net they made up changed.
+    func editReal(_ idea: TradeIdea, quantity: Double, price: Double, closePrice: Double?, legPrices: [Double]? = nil, closeLegPrices: [Double]? = nil, account: String) {
         guard var real = idea.real else { return }
         let before = idea
         var idea = idea
+        func number(_ key: String) -> Double? { (real[key] as? NSNumber)?.doubleValue }
+        if let legPrices { real["legPrices"] = legPrices } else if number("price") != price { real["legPrices"] = nil }
         real["quantity"] = quantity; real["price"] = price
-        if let closePrice, !idea.realOpen { real["closePrice"] = closePrice }
+        if let closePrice, !idea.realOpen {
+            if let closeLegPrices { real["closeLegPrices"] = closeLegPrices } else if number("closePrice") != closePrice { real["closeLegPrices"] = nil }
+            real["closePrice"] = closePrice
+        }
         real["financeAccount"] = account.isEmpty ? nil : account
         idea.raw["real"] = real; save(idea); syncFinance(idea, was:before)
     }

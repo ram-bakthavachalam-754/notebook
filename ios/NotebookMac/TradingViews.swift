@@ -227,16 +227,47 @@ struct TradeIdeaDetail: View {
         .toolbar { Button(role:.destructive) { deleting = true } label: { Label("Delete Alert", systemImage:"trash") }.help("Delete this alert and any trade you logged for it") }
         .confirmationDialog("Delete this alert?", isPresented:$deleting) { Button("Delete", role:.destructive) { trading.delete(idea) } } message: { Text(idea.real == nil ? "It leaves your list." : "Your logged trade leaves your profit and record too" + ((idea.real?["financeTransactions"] as? [String:String])?.isEmpty == false ? ", and its transactions leave Finance." : ".")) }
         .sheet(isPresented:$buying) { TradeEntry(title:"I bought this", quantity:String(Int(idea.number("quantity"))), price:String(format:"%.2f", trading.value(idea) ?? idea.number("unitCost")), unit:idea.isOption ? "Price per contract share (the quoted price)" : "Price per share", askQuantity:true,
-                                                       accounts:trading.financeSymbol(idea) == nil ? nil : trading.financeAccounts, account:trading.defaultFinanceAccount) { q, p, _, a in trading.recordReal(idea, quantity:q, price:p, account:a) } }
-        .sheet(isPresented:$selling) { TradeEntry(title:"I sold this", quantity:"", price:String(format:"%.2f", trading.value(idea) ?? 0), unit:idea.isOption ? "Price per contract share" : "Price per share", askQuantity:false) { _, p, _, _ in trading.closeReal(idea, price:p) } }
+                                                       accounts:trading.financeSymbol(idea) == nil ? nil : trading.financeAccounts, account:trading.defaultFinanceAccount,
+                                                       legs:legFields(closing:false), legPrices:legQuotes) { e in trading.recordReal(idea, quantity:e.quantity, price:e.price, legPrices:e.legPrices, account:e.account) } }
+        .sheet(isPresented:$selling) { TradeEntry(title:"I sold this", quantity:"", price:String(format:"%.2f", trading.value(idea) ?? 0), unit:idea.isOption ? "Price per contract share" : "Price per share", askQuantity:false,
+                                                        legs:legFields(closing:true), legPrices:legQuotes) { e in trading.closeReal(idea, price:e.price, legPrices:e.legPrices) } }
         .sheet(isPresented:$editing) {
             let real = idea.real ?? [:], n = { (key: String) in (real[key] as? NSNumber)?.doubleValue ?? 0 }
+            // A spread logged leg by leg is corrected leg by leg; one logged as a net price, by its net.
+            let paid = legPrices(real["legPrices"]), sold = idea.realOpen ? nil : legPrices(real["closeLegPrices"])
             TradeEntry(title:"Edit trade", quantity:n("quantity").formatted(.number.grouping(.never)), price:String(format:"%.2f", n("price")),
                        unit:idea.isOption ? "Bought at, per contract share" : "Bought at, per share", askQuantity:true,
                        closePrice:idea.realOpen ? nil : String(format:"%.2f", n("closePrice")),
-                       accounts:trading.financeSymbol(idea) == nil ? nil : trading.financeAccounts, account:real["financeAccount"] as? String ?? "") { q, p, c, a in trading.editReal(idea, quantity:q, price:p, closePrice:c, account:a) }
+                       accounts:trading.financeSymbol(idea) == nil ? nil : trading.financeAccounts, account:real["financeAccount"] as? String ?? "",
+                       legs:paid == nil ? [] : legFields(closing:false), legPrices:paid ?? [],
+                       closeLegs:sold == nil ? [] : legFields(closing:true), closeLegPrices:sold ?? []) { e in
+                trading.editReal(idea, quantity:e.quantity, price:e.price, closePrice:e.closePrice, legPrices:e.legPrices, closeLegPrices:e.closeLegPrices, account:e.account)
+            }
         }
         .task(id:idea.ticker) { candles = await YahooFinance.candles(idea.ticker) }
+    }
+    /// A spread's price fields, one per leg; none for shares or a single option.
+    private func legFields(closing: Bool) -> [LegField] {
+        guard idea.isSpread else { return [] }
+        return idea.legs.map { leg in
+            let bought = idea.legSign(leg) > 0, name = idea.legName(leg)
+            return LegField(label:(closing ? (bought ? "Sold " : "Bought back ") : (bought ? "Bought " : "Sold ")) + name + " at", sign:idea.legSign(leg))
+        }
+    }
+    /// Each leg's price now, else at the alert, to start the fields with.
+    private var legQuotes: [String] {
+        idea.legs.map { leg in String(format:"%.2f", trading.quotes[leg["symbol"] as? String ?? ""]?.mark ?? (leg["price"] as? NSNumber)?.doubleValue ?? 0) }
+    }
+    /// Leg prices saved on the trade, if there's one per leg of a spread.
+    private func savedLegs(_ saved: Any?) -> [Double]? {
+        guard idea.isSpread, let prices = saved as? [NSNumber], prices.count == idea.legs.count else { return nil }
+        return prices.map(\.doubleValue)
+    }
+    private func legPrices(_ saved: Any?) -> [String]? { savedLegs(saved)?.map { String(format:"%.2f", $0) } }
+    /// " ($9.08 for the $65 put, $4.00 for the $50 put)", when the trade's legs were logged.
+    private func legDetail(_ saved: Any?) -> String {
+        guard let prices = savedLegs(saved) else { return "" }
+        return " (" + zip(idea.legs, prices).map { money($1) + " for the " + idea.legName($0) }.joined(separator:", ") + ")"
     }
     /// The page without scrolling (also drawn to an image when checking the layout).
     var page: some View {
@@ -314,7 +345,9 @@ struct TradeIdeaDetail: View {
                     Spacer()
                     if let result { Text(signed(result)).font(.headline).monospacedDigit().foregroundStyle(result >= 0 ? .green : .red) }
                 }
-                Text("You bought \(AmountPrivacy.quantity(quantity)) at \(money(paid))" + (idea.realOpen && value != nil ? "; now \(amount(value!))." : ".")).font(.callout).monospacedDigit()
+                Text("You bought \(AmountPrivacy.quantity(quantity)) at \(money(paid))" + legDetail(real["legPrices"]) + (idea.realOpen && value != nil ? "; now \(amount(value!))." : "."))
+                    .font(.callout).monospacedDigit()
+                if !idea.realOpen, !legDetail(real["closeLegPrices"]).isEmpty { Text("Sold for" + legDetail(real["closeLegPrices"]) + ".").font(.callout).monospacedDigit() }
                 if trading.financeSymbol(idea) == nil {
                     Text("Finance doesn't track spreads, so this trade isn't in Finance.").font(.callout).foregroundStyle(.secondary)
                 } else if let account = trading.financeAccounts.first(where: { $0.id == real["financeAccount"] as? String }) {
@@ -351,7 +384,18 @@ struct TradeIdeaDetail: View {
     }
 }
 
-/// How many and at what price, for a real buy or sell.
+/// A spread leg's price field: its label and +1 for the leg bought, -1 for the one sold.
+private struct LegField { let label: String; let sign: Double }
+
+/// What was entered in a TradeEntry. Prices are per share or per contract
+/// share; for a spread they're the net, with each leg's price alongside.
+private struct TradeEntered {
+    var quantity: Double, price: Double, closePrice: Double?, account: String
+    var legPrices: [Double]?, closeLegPrices: [Double]?
+}
+
+/// How many and at what price, for a real buy or sell. A spread asks for
+/// each leg's price, as the broker shows them, and works out the net.
 private struct TradeEntry: View {
     let title: String
     @State var quantity: String
@@ -363,15 +407,25 @@ private struct TradeEntry: View {
     /// Finance accounts to record the trade in; nil when Finance can't hold it (spreads).
     var accounts: [FinanceRow]? = nil
     @State var account: String = ""
-    let save: (Double, Double, Double?, String) -> Void
+    /// A spread's legs, asked instead of `price`, with their starting prices.
+    var legs: [LegField] = []
+    @State var legPrices: [String] = []
+    /// A sold spread's legs, asked instead of `closePrice`.
+    var closeLegs: [LegField] = []
+    @State var closeLegPrices: [String] = []
+    let save: (TradeEntered) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     var body: some View {
-        EditorSheet(title:title, width:420, height:(askQuantity ? 260 : 220) + (closePrice == nil ? 0 : 40) + (accounts == nil ? 0 : 70)) {
+        // Each leg field, less the price field it replaces, plus the net line under them.
+        let extra = CGFloat(legs.isEmpty ? 0 : 40 * legs.count - 20) + CGFloat(closeLegs.isEmpty ? 0 : 40 * closeLegs.count - 20)
+        EditorSheet(title:title, width:440, height:(askQuantity ? 260 : 220) + (closePrice == nil ? 0 : 40) + (accounts == nil ? 0 : 70) + extra) {
             Section {
                 if askQuantity { TextField("Quantity", text:$quantity) }
-                TextField(unit, text:$price)
-                if closePrice != nil { TextField("Sold at", text:Binding { closePrice ?? "" } set: { closePrice = $0 }) }
+                if legs.isEmpty { TextField(unit, text:$price) } else { legFields(legs, $legPrices) }
+                if closePrice != nil {
+                    if closeLegs.isEmpty { TextField("Sold at", text:Binding { closePrice ?? "" } set: { closePrice = $0 }) } else { legFields(closeLegs, $closeLegPrices) }
+                }
                 if let accounts {
                     Picker("Finance account", selection:$account) {
                         Text("Don't add to Finance").tag("")
@@ -380,6 +434,8 @@ private struct TradeEntry: View {
                 }
             } footer: {
                 VStack(alignment:.leading, spacing:4) {
+                    if !legs.isEmpty { Text(netLine(legs, legPrices, closeLegs.isEmpty ? "Net" : "Net paid")).foregroundStyle(.secondary) }
+                    if !closeLegs.isEmpty { Text(netLine(closeLegs, closeLegPrices, "Net sold for")).foregroundStyle(.secondary) }
                     if accounts != nil { Text(account.isEmpty ? "Finance won't show this trade." : "Finance records the buy, and the sell when you log it, in this account.").foregroundStyle(.secondary) }
                     if let problem { Text(problem).foregroundStyle(.red) }
                 }
@@ -389,16 +445,48 @@ private struct TradeEntry: View {
             Button("Save") { done() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
         }
     }
+    private func legFields(_ fields: [LegField], _ prices: Binding<[String]>) -> some View {
+        ForEach(fields.indices, id:\.self) { i in
+            TextField(fields[i].label, text:Binding { i < prices.wrappedValue.count ? prices.wrappedValue[i] : "" } set: { if i < prices.wrappedValue.count { prices.wrappedValue[i] = $0 } })
+        }
+    }
+    /// Each leg's price, then the net, or nil if one isn't a price.
+    private func net(_ fields: [LegField], _ prices: [String]) -> (legs: [Double], net: Double)? {
+        // A leg can be worth nothing, say the one sold, near expiry.
+        let parsed: [Double?] = fields.indices.map { i in
+            guard i < prices.count else { return nil }
+            return Double(prices[i].replacingOccurrences(of:"$", with:"").trimmingCharacters(in:.whitespaces)) == 0 ? 0 : parsePrice(prices[i])
+        }
+        guard parsed.allSatisfy({ $0 != nil }) else { return nil }
+        let legs = parsed.map { $0! }
+        return (legs, zip(fields, legs).reduce(0) { $0 + $1.0.sign * $1.1 })
+    }
+    private func netLine(_ fields: [LegField], _ prices: [String], _ label: String) -> String {
+        guard let net = net(fields, prices)?.net else { return label + ": enter each leg's price per share." }
+        return label + ": " + money(net) + " a share, " + money(net * 100) + " a spread"
+    }
     private func done() {
         let q = askQuantity ? Double(quantity.trimmingCharacters(in:.whitespaces)) : 1
         guard let q, q > 0 else { problem = "Enter how many you bought."; return }
-        guard let p = parsePrice(price) else { problem = "Enter the price, like 4.20."; return }
-        var c: Double?
-        if let closePrice {
-            guard let sold = parsePrice(closePrice) else { problem = "Enter the price it sold for, like 4.20."; return }
-            c = sold
+        var entered = TradeEntered(quantity:q, price:0, closePrice:nil, account:account)
+        if legs.isEmpty {
+            guard let p = parsePrice(price) else { problem = "Enter the price, like 4.20."; return }
+            entered.price = p
+        } else {
+            guard let n = net(legs, legPrices) else { problem = "Enter each leg's price, like 4.20."; return }
+            guard n.net > 0 else { problem = "The leg bought should cost more than the leg sold."; return }
+            entered.price = n.net; entered.legPrices = n.legs
         }
-        save(q, p, c, account); dismiss()
+        if let closePrice {
+            if closeLegs.isEmpty {
+                guard let sold = parsePrice(closePrice) else { problem = "Enter the price it sold for, like 4.20."; return }
+                entered.closePrice = sold
+            } else {
+                guard let n = net(closeLegs, closeLegPrices) else { problem = "Enter each leg's sale price, like 4.20."; return }
+                entered.closePrice = max(0, n.net); entered.closeLegPrices = n.legs
+            }
+        }
+        save(entered); dismiss()
     }
 }
 
@@ -483,3 +571,25 @@ struct TradingSettingsView: View {
         }
     }
 }
+
+#if DEBUG
+extension TradeIdeaDetail {
+    /// A sample put spread's buy, sell or edit sheet, for --show-sheet spread-buy|spread-sell|spread-edit.
+    static func sampleSheet(_ what: String, trading: TradingModel) -> some View {
+        let legs: [[String:Any]] = [["symbol":"MSTR261231P00065000", "side":"buy", "type":"put", "strike":65, "expiration":"2026-12-31", "price":9.03],
+                                    ["symbol":"MSTR261231P00050000", "side":"sell", "type":"put", "strike":50, "expiration":"2026-12-31", "price":4.0]]
+        var raw: [String:Any] = ["id":"sample", "ticker":"MSTR", "vehicle":"putSpread", "bullish":false, "quantity":1, "unitCost":5.03, "legs":legs]
+        if what == "spread-edit" { raw["real"] = ["status":"closed", "quantity":1, "price":5.08, "legPrices":[9.08, 4.0], "closePrice":7.5, "closeLegPrices":[11.0, 3.5]] }
+        let detail = TradeIdeaDetail(trading:trading, idea:TradeIdea(raw:raw))
+        let real = raw["real"] as? [String:Any] ?? [:]
+        return Group {
+            switch what {
+            case "spread-sell": TradeEntry(title:"I sold this", quantity:"", price:"", unit:"", askQuantity:false, legs:detail.legFields(closing:true), legPrices:detail.legQuotes) { _ in }
+            case "spread-edit": TradeEntry(title:"Edit trade", quantity:"1", price:"5.08", unit:"", askQuantity:true, closePrice:"7.50", legs:detail.legFields(closing:false), legPrices:detail.legPrices(real["legPrices"]) ?? [],
+                                           closeLegs:detail.legFields(closing:true), closeLegPrices:detail.legPrices(real["closeLegPrices"]) ?? []) { _ in }
+            default: TradeEntry(title:"I bought this", quantity:"1", price:"", unit:"", askQuantity:true, legs:detail.legFields(closing:false), legPrices:detail.legQuotes) { _ in }
+            }
+        }
+    }
+}
+#endif

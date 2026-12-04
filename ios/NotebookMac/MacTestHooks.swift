@@ -74,12 +74,13 @@ import WebKit
         // --show-sheet transaction|option|account: open that editor in its own window (for --snapshot).
         if let i = args.firstIndex(of:"--show-sheet"), i + 1 < args.count {
             let option = FinanceRow(raw:["ticker":"AAPL261218C00250000", "quantity":2, "pricePerShare":3.2])
-            // Also: accounts (the all-accounts table), ticker:<SYMBOL>, placeholder (loading rows), settings:<tab>.
+            // Also: accounts (the all-accounts table), ticker:<SYMBOL>, spread-buy|spread-sell|spread-edit, placeholder (loading rows), settings:<tab>.
             let what = args[i + 1]
             let view: AnyView
             if what == "account" { view = AnyView(AccountEditor(finance:finance, row:FinanceRow(raw:[:]))) }
             else if what == "accounts" { view = AnyView(FinanceAccountsTable(finance:finance, openAccount:{ _ in }).frame(width:900, height:520)) }
             else if what.hasPrefix("ticker:") { view = AnyView(NavigationStack { TickerDetail(finance:finance, ticker:String(what.dropFirst(7)), openAccount:{ _ in }, trading:model.trading) }.frame(width:900, height:1100)) }
+            else if what.hasPrefix("spread-") { view = AnyView(TradeIdeaDetail.sampleSheet(what, trading:model.trading)) }
             else if what == "placeholder" { view = AnyView(PlaceholderRows().frame(width:320, height:520)) }
             else if what.hasPrefix("settings:") { MacSettings.show(String(what.dropFirst(9))); view = AnyView(MacSettings(model:model)) }
             else { view = AnyView(TransactionEditor(finance:finance, row:what == "option" ? option : FinanceRow(raw:[:]))) }
