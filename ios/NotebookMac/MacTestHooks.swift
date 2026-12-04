@@ -174,6 +174,10 @@ import WebKit
             print("idea:", idea.ticker, idea.vehicle, idea.action, "unit", idea.number("unitCost"), "stop", idea.number("stop"), "target", idea.number("target"), "exitBy", idea.text("exitBy"), "|", idea.text("summary"))
         }
         await trading.check()
+        if ProcessInfo.processInfo.environment["TEST_BACKTEST"] != nil {
+            await trading.runBacktest()
+            if let b = trading.backtest { print("backtest:", b.stocks, "stocks; all", b.stats["all"].map { "\($0.trades) trades \(String(format:"%+.3f", $0.averageR))R" } ?? "-", "; bearish", String(format:"%+.3f", b.bearish.averageR), "; off:", trading.disabled.sorted()) }
+        }
         print("cash", trading.cash, "statuses:", trading.ideas.map { "\($0.ticker)=\($0.status)" }, "values:", trading.ideas.map { "\($0.ticker)=\(trading.value($0).map { String(format:"%.2f", $0) } ?? "nil")" })
         func draw(_ view: some View, _ name: String) {
             let renderer = ImageRenderer(content:view.frame(width:760).background(Color.white)); renderer.scale = 1
@@ -184,6 +188,8 @@ import WebKit
         exit(0)
     }
     private static func testAgentTrading(model: NotebookModel) async {
+        setvbuf(stdout, nil, _IOLBF, 0)  // each PASS/FAIL line as it happens, even if a step hangs
+        print("unlocked:", model.unlocked)
         let trading = model.trading, now = ISO8601DateFormatter().string(from:Date())
         func check(_ label: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", label) }
         func run(_ name: String, _ args: [String:Any] = [:], write: Bool = true) async -> [String:Any] {

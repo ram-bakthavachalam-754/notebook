@@ -118,6 +118,11 @@ struct TradingOverview: View {
                         .card(padding:16)
                     }
                 }
+                SectionBlock("How alerts did") { ScorecardTable(trading:trading) }
+                SectionBlock(title:"Rules tested on past prices", trailing:{
+                    Button(trading.backtesting.isEmpty ? (trading.backtest == nil ? "Test the Rules" : "Test Again") : "Testing…") { Task { await trading.runBacktest() } }
+                        .disabled(!trading.backtesting.isEmpty).help("Run the rules over three years of prices for your watchlist, holdings and the market's leaders")
+                }) { BacktestTable(trading:trading) }
                 Text("Not investment advice. Ideas come from rules and your AI model, which can be wrong; options can lose everything you pay. \(trading.robinhood.connected ? "Stock and option quotes are real time from Robinhood." : "Stock quotes are near real time, option quotes about 15 minutes delayed (Yahoo Finance). Connect Robinhood in Settings → Trading for real-time quotes.") Check the price and the news before you trade.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -129,6 +134,7 @@ struct TradingOverview: View {
         parts.append(holding == 0 ? "You're not holding any alerted trades." : "\(holding) trade\(holding == 1 ? "" : "s") you hold, checked every five minutes for when to sell.")
         parts.append("Research runs each trading day at 9:45 a.m. and 3:30 p.m. Eastern" + (TimeZone.current.secondsFromGMT() == TradingModel.newYork.secondsFromGMT() ? "" : " (\(TradingModel.researchTimesHere) your time)")
                      + (trading.lastResearch.map { "; last run " + $0.formatted(.relative(presentation:.named)) + "." } ?? "."))
+        if let market = trading.market { parts.append(market.downtrend ? "The market (SPY) is below its 200-day average, so long ideas need more to qualify." : market.uptrend ? "The market (SPY) is in an uptrend, so bearish ideas need more to qualify." : "The market (SPY) has no clear trend.") }
         parts.append("Alerts need Notebook open and unlocked on this Mac.")
         parts.removeFirst() // The heading says whether the market is open.
         return parts.joined(separator:" ")
@@ -139,6 +145,83 @@ struct TradingOverview: View {
             Text(value).font(.title.weight(.semibold)).monospacedDigit()
             Text(detail).font(.caption).foregroundStyle(tint == .primary ? .secondary : tint).monospacedDigit()
         }
+    }
+}
+
+private func rText(_ r: Double) -> String { String(format:"%+.2fR", r) }
+private func percentText(_ p: Double) -> String { String(format:"%.0f%%", p * 100) }
+
+/// Every alert, bought or not, followed on the stock to its stop, target or
+/// time limit, grouped every useful way.
+private struct ScorecardTable: View {
+    @ObservedObject var trading: TradingModel
+    var body: some View {
+        let rows = trading.scorecard
+        VStack(alignment:.leading, spacing:12) {
+            Text("Each alert, bought or not, and each setup passed on is followed on the stock from the alert price to its stop, target or time limit. R is the result in multiples of what the stop risked: +1.5R made one and a half times the risk. It measures the ideas, not your fills.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false, vertical:true)
+            if rows.isEmpty {
+                Text("No alerts have finished yet. Results appear here the day after an alert reaches its stop, target or time limit.").font(.callout)
+            } else {
+                Grid(alignment:.leading, horizontalSpacing:18, verticalSpacing:6) {
+                    GridRow { Text(""); Text("Alerts"); Text("Won"); Text("Average"); Text("Total") }.font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(Array(rows.enumerated()), id:\.element.id) { index, row in
+                        if index == 0 || rows[index - 1].group != row.group {
+                            GridRow { Text(row.group).font(.callout.weight(.semibold)).padding(.top, index == 0 ? 0 : 8).gridCellColumns(5) }
+                        }
+                        StatsRow(label:row.label, stats:row.stats)
+                    }
+                }
+            }
+        }
+        .card(padding:16)
+    }
+}
+
+private struct StatsRow: View {
+    let label: String
+    let stats: TradeStats
+    var note = ""
+    var body: some View {
+        GridRow {
+            Text(label + (note.isEmpty ? "" : " · " + note)).foregroundStyle(note.isEmpty ? .primary : .secondary)
+            Text("\(stats.trades)").monospacedDigit()
+            Text(percentText(stats.winRate)).monospacedDigit()
+            Text(rText(stats.averageR)).monospacedDigit().foregroundStyle(stats.averageR >= 0 ? .green : .red)
+            Text(rText(stats.totalR)).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .font(.callout)
+    }
+}
+
+/// The rules run over three years of prices, by rule, direction and score.
+private struct BacktestTable: View {
+    @ObservedObject var trading: TradingModel
+    var body: some View {
+        VStack(alignment:.leading, spacing:12) {
+            Text("On each day the rules score two or more, the test buys (or shorts) at the close with the stop 1.5 ATRs away and the target 4.5, one trade at a time per stock, out after 20 trading days at most. Commissions, slippage and option pricing aren't counted, and today's stocks have survived, which flatters buying. Rules that lost money over 30 or more trades are switched off in research, and bearish ideas stay off unless they made money.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false, vertical:true)
+            if !trading.backtesting.isEmpty { HStack(spacing:8) { ProgressView().controlSize(.small); Text(trading.backtesting).font(.callout).foregroundStyle(.secondary) } }
+            if let b = trading.backtest, let all = b.stats["all"] {
+                let off = trading.disabled
+                Text("Tested \(b.date.formatted(.relative(presentation:.named))) on \(b.stocks) stocks: \(all.trades) trades, \(percentText(all.winRate)) won, \(rText(all.averageR)) on average.").font(.callout.weight(.medium))
+                Grid(alignment:.leading, horizontalSpacing:18, verticalSpacing:6) {
+                    GridRow { Text(""); Text("Trades"); Text("Won"); Text("Average"); Text("Total") }.font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    GridRow { Text("By rule").font(.callout.weight(.semibold)).gridCellColumns(5) }
+                    ForEach(b.stats.filter { $0.key != "all" }.sorted { $0.value.trades > $1.value.trades }, id:\.key) { key, stats in
+                        StatsRow(label:TradingModel.setupName(key), stats:stats, note:off.contains(key) ? "switched off" : "")
+                    }
+                    GridRow { Text("By direction").font(.callout.weight(.semibold)).padding(.top, 8).gridCellColumns(5) }
+                    StatsRow(label:"Bullish", stats:b.bullish)
+                    StatsRow(label:"Bearish", stats:b.bearish)
+                    GridRow { Text("By score").font(.callout.weight(.semibold)).padding(.top, 8).gridCellColumns(5) }
+                    ForEach(b.byScore.sorted { $0.key < $1.key }, id:\.key) { key, stats in StatsRow(label:"Score " + key, stats:stats) }
+                }
+            } else if trading.backtesting.isEmpty {
+                Text("Not tested yet. Testing takes a minute or two.").font(.callout)
+            }
+        }
+        .card(padding:16)
     }
 }
 
@@ -300,17 +383,27 @@ struct TradeIdeaDetail: View {
                 row("\(idea.ticker) when alerted", money(idea.number("price")) + (underlying.map { " · now " + money($0) } ?? ""))
                 if let average = TradingMath.indicators(candles)?.averageVolume { row("Average volume", TradingModel.compact(average) + " shares a day (20 days)") }
                 if let cap = trading.quotes[idea.ticker]?.marketCap, cap > 0 { row("Market cap", "$" + TradingModel.compact(cap)) }
-                row("Stop", money(idea.number("stop")) + " — \(idea.isOption ? "sell the option" : "sell") if \(idea.ticker) \(idea.bullish ? "falls" : "rises") to here")
+                row("Stop", money(idea.number("stop")) + " — \(idea.isOption ? "sell the option" : "sell") if \(idea.ticker) \(idea.bullish ? "falls" : "rises") to here"
+                )
                 row("Target", money(idea.number("target")) + " — take profit if \(idea.ticker) gets here")
                 row("Exit by", (TradingModel.day.date(from:idea.text("exitBy"))?.formatted(date:.abbreviated, time:.omitted) ?? idea.text("exitBy")) + (idea.isOption ? ", before expiration" : ""))
                 if !idea.text("earnings").isEmpty { row("Earnings", idea.text("earnings")) }
                 if !idea.text("foundBy").isEmpty { row("Found by", idea.text("foundBy")) }
+                if let outcome = idea.outcome, let r = idea.outcomeR {
+                    row("How it went", outcomeText(outcome, r))
+                }
                 ForEach(Array(idea.legs.enumerated()), id:\.offset) { _, leg in
                     row(leg["side"] as? String == "sell" ? "Sell" : "Buy", "\(leg["symbol"] as? String ?? "") at " + money((leg["price"] as? NSNumber)?.doubleValue ?? 0) + (trading.quotes[leg["symbol"] as? String ?? ""].map { " · now " + money($0.mark) } ?? ""))
                 }
             }
             .font(.callout)
         }
+    }
+    /// "Reached its target on Dec 8, 2026: +1.50R", measured on the stock.
+    private func outcomeText(_ outcome: [String:Any], _ r: Double) -> String {
+        let when = (outcome["date"] as? String).flatMap(TradingModel.day.date).map { " on " + $0.formatted(date:.abbreviated, time:.omitted) } ?? ""
+        let what = ["target":"Reached its target", "stop":"Hit its stop", "time":"Ran out of time"][outcome["result"] as? String ?? ""] ?? "Ended"
+        return what + when + ": " + String(format:"%+.2fR", r) + " on the stock" + (idea.real == nil ? ", had you bought it" : "")
     }
     private func row(_ label: String, _ value: String) -> some View {
         GridRow { Text(label).foregroundStyle(.secondary); Text(value).monospacedDigit().textSelection(.enabled) }

@@ -36,11 +36,57 @@ public struct Indicators: Sendable, Equatable {
     }
 }
 
-/// A rule that fired, leaning bullish (positive weight) or bearish (negative).
+/// A rule that fired, leaning bullish (positive weight) or bearish (negative),
+/// or a caution that weakens ideas one way without favoring the other.
 public struct TradeSignal: Sendable, Equatable {
     public var name: String
     public var weight: Int
-    public init(_ name: String, _ weight: Int) { self.name = name; self.weight = weight }
+    /// A stable name for the rule ("breakout", "pullback"), to keep score by.
+    public var key: String
+    /// +1 warns against bullish ideas, -1 against bearish ones, 0 for a rule.
+    public var caution: Int
+    public init(_ name: String, _ weight: Int, key: String = "", caution: Int = 0) { self.name = name; self.weight = weight; self.key = key; self.caution = caution }
+    /// Setups carry the idea (weight 2 or more); the rest only add to one.
+    public var isSetup: Bool { abs(weight) >= 2 }
+}
+
+/// The broad market (SPY): its trend and how far it has moved.
+public struct MarketContext: Sendable, Equatable {
+    public var uptrend: Bool, downtrend: Bool
+    public var change60: Double
+    public init(uptrend: Bool, downtrend: Bool, change60: Double) { self.uptrend = uptrend; self.downtrend = downtrend; self.change60 = change60 }
+}
+
+/// How a plan played out on the stock: its stop, its target or its time
+/// limit, the price it ended at and the result in R (multiples of the risk:
+/// +1.5 made one and a half times what the stop risked).
+public struct TradeOutcome: Sendable, Equatable {
+    public var result: String
+    public var date: Date
+    public var exit: Double
+    public var r: Double
+}
+
+/// Trades, wins and R for a group of outcomes.
+public struct TradeStats: Sendable, Equatable, Codable {
+    public var trades = 0, wins = 0
+    public var totalR = 0.0
+    public init() {}
+    public var averageR: Double { trades == 0 ? 0 : totalR / Double(trades) }
+    public var winRate: Double { trades == 0 ? 0 : Double(wins) / Double(trades) }
+    public mutating func add(_ r: Double) { trades += 1; totalR += r; if r > 0 { wins += 1 } }
+}
+
+/// One trade the rules would have taken in the past.
+public struct BacktestTrade: Sendable, Equatable {
+    public var date: Date
+    public var bullish: Bool
+    public var score: Int
+    public var keys: [String]
+    public var result: String
+    public var r: Double
+    /// The market's trend that day: "up", "down", "mixed" or "" without SPY.
+    public var market: String = ""
 }
 
 /// Indicators, signal rules and position sizing. No network, no storage: the
@@ -128,46 +174,84 @@ public enum TradingMath {
                           change5:change(5), change20:change(20))
     }
 
-    /// The rules that fire today. Crossovers look back a few days so a signal
-    /// from yesterday's close still counts this morning.
-    public static func signals(_ candles: [Candle]) -> [TradeSignal] {
+    /// The market's trend from SPY's candles.
+    public static func market(_ candles: [Candle]) -> MarketContext? {
+        guard let ind = indicators(candles), let sma200 = ind.sma200, candles.count > 60 else { return nil }
+        let closes = candles.map(\.close), n = closes.count - 1
+        return MarketContext(uptrend:ind.price > sma200 && ind.sma50 > sma200, downtrend:ind.price < sma200,
+                             change60:closes[n - 60] > 0 ? (closes[n] / closes[n - 60] - 1) * 100 : 0)
+    }
+
+    /// The rules that fire today, each kept only because it made money when
+    /// tested (see BacktestReportTests), plus cautions: facts worth weighing
+    /// that don't change the score (they cost money as score penalties).
+    /// Crossovers look back a few days so a signal from yesterday's close
+    /// still counts this morning.
+    public static func signals(_ candles: [Candle], market: MarketContext? = nil) -> [TradeSignal] {
         guard let now = indicators(candles) else { return [] }
         let earlier = (1...3).compactMap { indicators(candles, back:$0) }
+        let closes = candles.map(\.close), n = closes.count - 1
         var out: [TradeSignal] = []
-        if let sma200 = now.sma200 {
-            if now.price > now.sma50, now.sma50 > sma200 { out.append(.init("Uptrend: price above the 50-day, 50-day above the 200-day", 1)) }
-            if now.price < now.sma50, now.sma50 < sma200 { out.append(.init("Downtrend: price below the 50-day, 50-day below the 200-day", -1)) }
-            if let last = earlier.last, let old200 = last.sma200 {
-                if last.sma50 <= old200, now.sma50 > sma200 { out.append(.init("Golden cross: the 50-day moved above the 200-day", 2)) }
-                if last.sma50 >= old200, now.sma50 < sma200 { out.append(.init("Death cross: the 50-day moved below the 200-day", -2)) }
-            }
+        let up = now.sma200.map { now.price > now.sma50 && now.sma50 > $0 } ?? false
+        let down = now.sma200.map { now.price < now.sma50 && now.sma50 < $0 } ?? false
+        let atr = max(now.atr14, 0.0001)
+        if up { out.append(.init("Uptrend: price above the 50-day, 50-day above the 200-day", 1, key:"uptrend")) }
+        if down { out.append(.init("Downtrend: price below the 50-day, 50-day below the 200-day", -1, key:"downtrend")) }
+        if let sma200 = now.sma200, let last = earlier.last, let old200 = last.sma200 {
+            if last.sma50 <= old200, now.sma50 > sma200 { out.append(.init("Golden cross: the 50-day moved above the 200-day", 2, key:"goldenCross")) }
+            if last.sma50 >= old200, now.sma50 < sma200 { out.append(.init("Death cross: the 50-day moved below the 200-day", -2, key:"deathCross")) }
         }
-        if earlier.contains(where: { $0.macd <= $0.macdSignal }), now.macd > now.macdSignal { out.append(.init("MACD crossed above its signal line", 1)) }
-        if earlier.contains(where: { $0.macd >= $0.macdSignal }), now.macd < now.macdSignal { out.append(.init("MACD crossed below its signal line", -1)) }
-        if now.rsi14 < 30 { out.append(.init("RSI \(Int(now.rsi14)): oversold", 1)) }
-        else if earlier.contains(where: { $0.rsi14 < 30 }) { out.append(.init("RSI recovered from oversold (now \(Int(now.rsi14)))", 2)) }
-        if now.rsi14 > 75 { out.append(.init("RSI \(Int(now.rsi14)): overbought", -1)) }
-        if now.price > now.high20, now.volumeRatio >= 1.5 { out.append(.init("Breakout above the 20-day high on \(String(format:"%.1f", now.volumeRatio))× volume", 2)) }
-        if now.price < now.low20, now.volumeRatio >= 1.5 { out.append(.init("Breakdown below the 20-day low on \(String(format:"%.1f", now.volumeRatio))× volume", -2)) }
-        if let sma200 = now.sma200, now.price > sma200, now.sma20 > now.sma50, abs(now.price - now.sma20) <= now.atr14, (38...52).contains(now.rsi14) {
-            out.append(.init("Pullback to the 20-day average in an uptrend", 1))
+        if earlier.contains(where: { $0.macd <= $0.macdSignal }), now.macd > now.macdSignal { out.append(.init("MACD crossed above its signal line", 1, key:"macdUp")) }
+        if earlier.contains(where: { $0.macd >= $0.macdSignal }), now.macd < now.macdSignal { out.append(.init("MACD crossed below its signal line", -1, key:"macdDown")) }
+        if now.rsi14 < 30 { out.append(.init("RSI \(Int(now.rsi14)): oversold", 1, key:"oversold")) }
+        else if earlier.contains(where: { $0.rsi14 < 30 }) { out.append(.init("RSI recovered from oversold (now \(Int(now.rsi14)))", 2, key:"oversoldBounce")) }
+        if now.rsi14 > 75 { out.append(.init("RSI \(Int(now.rsi14)): overbought", -1, key:"overbought")) }
+        if now.price > now.high20, now.volumeRatio >= 1.5 {
+            out.append(.init("Breakout above the 20-day high on \(String(format:"%.1f", now.volumeRatio))× volume", 2, key:"breakout"))
+            if now.price >= now.high52 * 0.97 { out.append(.init("At a 52-week high", 1, key:"newHigh")) }
         }
-        if now.price < now.bollingerLower { out.append(.init("Closed below the lower Bollinger band", 1)) }
-        if now.price > now.bollingerUpper, now.rsi14 > 70 { out.append(.init("Stretched above the upper Bollinger band", -1)) }
+        if now.price < now.low20, now.volumeRatio >= 1.5 { out.append(.init("Breakdown below the 20-day low on \(String(format:"%.1f", now.volumeRatio))× volume", -2, key:"breakdown")) }
+        if let sma200 = now.sma200, now.price > sma200, now.sma20 > now.sma50, abs(now.price - now.sma20) <= atr, (38...52).contains(now.rsi14) {
+            out.append(.init("Pullback to the 20-day average in an uptrend", 1, key:"pullback"))
+        }
+        if now.price < now.bollingerLower { out.append(.init("Closed below the lower Bollinger band", 1, key:"belowBollinger")) }
+        if now.price > now.bollingerUpper, now.rsi14 > 70 { out.append(.init("Stretched above the upper Bollinger band", -1, key:"aboveBollinger")) }
+        // Strength against the market over three months.
+        if let market, n >= 60, closes[n - 60] > 0 {
+            let lead = (closes[n] / closes[n - 60] - 1) * 100 - market.change60
+            if lead >= 10 { out.append(.init("Stronger than the market: \(String(format:"%+.0f", lead)) points over 3 months", 1, key:"strongerThanMarket")) }
+            if lead <= -10 { out.append(.init("Weaker than the market: \(String(format:"%+.0f", lead)) points over 3 months", -1, key:"weakerThanMarket")) }
+        }
+        // Cautions, for the model and the screen.
+        let stretch = (now.price - now.sma20) / atr, today = n > 0 ? (closes[n] - closes[n - 1]) / atr : 0
+        if stretch > 2.5 { out.append(.init("Stretched \(String(format:"%.1f", stretch)) ATRs above the 20-day: the move may be mostly made", 0, key:"stretchedUp", caution:1)) }
+        if stretch < -2.5 { out.append(.init("Stretched \(String(format:"%.1f", -stretch)) ATRs below the 20-day: the drop may be mostly made", 0, key:"stretchedDown", caution:-1)) }
+        if today <= -2, now.volumeRatio >= 3 { out.append(.init("Possible selling climax: a big drop on \(String(format:"%.1f", now.volumeRatio))× volume often bounces", 0, key:"sellingClimax", caution:-1)) }
+        if today >= 2, now.volumeRatio >= 3, now.rsi14 > 75 { out.append(.init("Possible blow-off: a big jump on \(String(format:"%.1f", now.volumeRatio))× volume while overbought", 0, key:"blowOff", caution:1)) }
+        if let market {
+            if market.downtrend { out.append(.init("The market (SPY) is below its 200-day average", 0, key:"marketDown", caution:1)) }
+            if market.uptrend { out.append(.init("The market (SPY) is in an uptrend: bearish ideas fight it", 0, key:"marketUp", caution:-1)) }
+        }
         return out
     }
-    public static func score(_ signals: [TradeSignal]) -> Int { signals.reduce(0) { $0 + $1.weight } }
+    /// Rules add up; `disabled` rules (ones that lost money when tested)
+    /// count for nothing. Cautions don't count.
+    public static func score(_ signals: [TradeSignal], disabled: Set<String> = []) -> Int {
+        signals.filter { !disabled.contains($0.key) }.reduce(0) { $0 + $1.weight }
+    }
 
-    /// Default levels for a trade on the underlying: the stop two ATRs away,
-    /// the target three (risking 1 to make 1.5).
+    /// Default levels for a trade on the underlying: the stop one and a half
+    /// ATRs away, the target four and a half (risking 1 to make 3). Tested on
+    /// five years of prices, this made about 60% more per trade than a stop at
+    /// two ATRs and a target at three: winners were being cut short.
     public static func levels(price: Double, atr: Double, bullish: Bool) -> (stop: Double, target: Double) {
-        bullish ? (price - 2 * atr, price + 3 * atr) : (price + 2 * atr, price - 3 * atr)
+        bullish ? (price - 1.5 * atr, price + 4.5 * atr) : (price + 1.5 * atr, price - 4.5 * atr)
     }
     /// Whether a stop and target make sense for the direction: on the right
-    /// sides of the price, the stop within 0.5–5 ATRs and the reward at least the risk.
+    /// sides of the price, the stop within 0.5–5 ATRs and the reward at least twice the risk.
     public static func sensible(price: Double, atr: Double, stop: Double, target: Double, bullish: Bool) -> Bool {
         let risk = bullish ? price - stop : stop - price, reward = bullish ? target - price : price - target
-        return risk >= 0.5 * atr && risk <= 5 * atr && reward >= risk
+        return risk >= 0.5 * atr && risk <= 5 * atr && reward >= 2 * risk
     }
     /// Shares to buy: lose at most `riskPercent` of the budget if the stop is
     /// hit, spend at most `maxPositionPercent` of it, and never more than the cash.
@@ -183,5 +267,131 @@ public enum TradingMath {
         let cost = debit * 100
         guard cost > 0 else { return 0 }
         return max(0, Int(min(budget * maxOptionPercent / 100, cash).rounded(.down) / cost))
+    }
+
+    // MARK: Outcomes and testing
+    /// Walks daily bars after an entry until the stop or target is touched.
+    /// A bar that touches both counts as the stop, and a gap past either fills
+    /// at the open, so results lean conservative. nil if neither was reached.
+    static func walk(_ bars: ArraySlice<Candle>, entry: Double, stop initial: Double, target: Double, bullish: Bool, breakevenAt: Double? = nil) -> (result: String, index: Int, exit: Double)? {
+        var stop = initial
+        let risk = abs(entry - initial)
+        for i in bars.indices {
+            let c = bars[i]
+            // The stop moves to the entry from the bar after one R is reached.
+            defer { if let breakevenAt, (bullish ? c.high - entry : entry - c.low) >= breakevenAt * risk { stop = bullish ? max(stop, entry) : min(stop, entry) } }
+            if bullish {
+                if c.open <= stop { return ("stop", i, c.open) }
+                if c.low <= stop { return ("stop", i, stop) }
+                if c.open >= target { return ("target", i, c.open) }
+                if c.high >= target { return ("target", i, target) }
+            } else {
+                if c.open >= stop { return ("stop", i, c.open) }
+                if c.high >= stop { return ("stop", i, stop) }
+                if c.open <= target { return ("target", i, c.open) }
+                if c.low <= target { return ("target", i, target) }
+            }
+        }
+        return nil
+    }
+    static func r(entry: Double, stop: Double, exit: Double, bullish: Bool) -> Double {
+        let risk = abs(entry - stop)
+        guard risk > 0 else { return 0 }
+        return (bullish ? exit - entry : entry - exit) / risk
+    }
+    /// How a plan made at `start` played out on the bars after that day:
+    /// its stop, its target, or its time limit (the close of `lastDay`, a day
+    /// starting at that date). nil while it's still running.
+    public static func outcome(_ candles: [Candle], after start: Date, entry: Double, stop: Double, target: Double, bullish: Bool, lastDay: Date) -> TradeOutcome? {
+        guard entry > 0, stop != entry else { return nil }
+        let after = candles.filter { $0.date > start }
+        let inTime = after.filter { $0.date < lastDay.addingTimeInterval(86400) }
+        if let hit = walk(inTime[...], entry:entry, stop:stop, target:target, bullish:bullish) {
+            return TradeOutcome(result:hit.result, date:inTime[hit.index].date, exit:hit.exit, r:r(entry:entry, stop:stop, exit:hit.exit, bullish:bullish))
+        }
+        // Past the last day: out at its close.
+        guard after.count > inTime.count || (after.last.map { $0.date >= lastDay } ?? false), let last = inTime.last else { return nil }
+        return TradeOutcome(result:"time", date:last.date, exit:last.close, r:r(entry:entry, stop:stop, exit:last.close, bullish:bullish))
+    }
+    /// The trades these rules would have taken on past prices: on each day
+    /// with a setup and a score of at least `minScore`, enter at the close
+    /// with the stop and target `stopATR` and `targetATR` away, out at either
+    /// or after `holdDays` bars; one trade at a time. `market` is SPY's
+    /// candles over the same days. `breakevenAt` (in R) moves the stop to the
+    /// entry; `stallExit` leaves at half time with under a quarter R. Neither
+    /// helped when tested, so the app uses neither.
+    public static func backtest(_ candles: [Candle], market: [Candle]? = nil, minScore: Int = 2, holdDays: Int = 20, stopATR: Double = 1.5, targetATR: Double = 4.5,
+                                breakevenAt: Double? = nil, stallExit: Bool = false,
+                                signalRules: (([Candle], MarketContext?) -> [TradeSignal])? = nil) -> [BacktestTrade] {
+        guard candles.count > 262 else { return [] }
+        var trades: [BacktestTrade] = [], i = 260, m = 0
+        while i < candles.count - 1 {
+            // Enough history for the 200-day and the 52-week range, no more (for speed).
+            let past = Array(candles[max(0, i - 299)...i])
+            var context: MarketContext?
+            if let market {
+                while m + 1 < market.count, market[m + 1].date <= candles[i].date { m += 1 }
+                if market[m].date <= candles[i].date { context = Self.market(Array(market[max(0, m - 299)...m])) }
+            }
+            let signals = signalRules?(past, context) ?? signals(past, market:context), score = score(signals)
+            guard abs(score) >= minScore, let ind = indicators(past) else { i += 1; continue }
+            let bullish = score > 0, entry = candles[i].close
+            let levels = bullish ? (stop:entry - stopATR * ind.atr14, target:entry + targetATR * ind.atr14) : (stop:entry + stopATR * ind.atr14, target:entry - targetATR * ind.atr14)
+            let end = i + holdDays
+            guard end < candles.count else { break }
+            var last = end
+            // Going nowhere at half time: out at that close.
+            if stallExit {
+                let half = i + holdDays / 2
+                if walk(candles[(i + 1)...half], entry:entry, stop:levels.stop, target:levels.target, bullish:bullish, breakevenAt:breakevenAt) == nil,
+                   stalled(entry:entry, initialStop:levels.stop, price:candles[half].close, bullish:bullish, daysHeld:holdDays / 2, holdDays:holdDays) { last = half }
+            }
+            let hit = walk(candles[(i + 1)...last], entry:entry, stop:levels.stop, target:levels.target, bullish:bullish, breakevenAt:breakevenAt)
+            let exit = hit?.exit ?? candles[last].close, out = hit?.index ?? last
+            trades.append(BacktestTrade(date:candles[i].date, bullish:bullish, score:score, keys:signals.filter { $0.caution == 0 && ($0.weight > 0) == bullish }.map(\.key),
+                                        result:hit?.result ?? "time", r:r(entry:entry, stop:levels.stop, exit:exit, bullish:bullish),
+                                        market:context.map { $0.uptrend ? "up" : $0.downtrend ? "down" : "mixed" } ?? ""))
+            i = out + 1
+        }
+        return trades
+    }
+    /// Results by rule, with "all" for every trade.
+    public static func stats(_ trades: [BacktestTrade]) -> [String:TradeStats] {
+        var out: [String:TradeStats] = ["all":TradeStats()]
+        for t in trades {
+            out["all"]!.add(t.r)
+            for key in Set(t.keys) { out[key, default:TradeStats()].add(t.r) }
+        }
+        return out
+    }
+    /// Rules that lost money over enough tested trades, to stop counting.
+    public static func losers(_ stats: [String:TradeStats], minTrades: Int = 30) -> Set<String> {
+        Set(stats.filter { $0.key != "all" && $0.value.trades >= minTrades && $0.value.averageR < -0.05 }.keys)
+    }
+
+    // MARK: Plans
+    /// The correlation of two stocks' daily returns over their last `days`
+    /// days (1: they move together), or nil without enough history.
+    public static func correlation(_ a: [Candle], _ b: [Candle], days: Int = 60) -> Double? {
+        guard a.count > days, b.count > days else { return nil }
+        func returns(_ c: [Candle]) -> [Double] { let s = c.suffix(days + 1).map(\.close); return zip(s.dropFirst(), s).map { $1 > 0 ? $0 / $1 - 1 : 0 } }
+        let x = returns(a), y = returns(b)
+        let mx = x.reduce(0, +) / Double(days), my = y.reduce(0, +) / Double(days)
+        var sxy = 0.0, sxx = 0.0, syy = 0.0
+        for (u, v) in zip(x, y) { sxy += (u - mx) * (v - my); sxx += (u - mx) * (u - mx); syy += (v - my) * (v - my) }
+        guard sxx > 0, syy > 0 else { return nil }
+        return sxy / (sxx * syy).squareRoot()
+    }
+    /// The option expiration for a swing trade: the first five to twelve
+    /// weeks out, long enough to hold through the plan and leave before the
+    /// last weeks of fast decay. Earnings don't move it: trades leave before them.
+    public static func expiration(_ dates: [Date], now: Date = Date()) -> Date? {
+        dates.sorted().first { let days = $0.timeIntervalSince(now) / 86400; return days >= 35 && days <= 84 }
+    }
+    /// Whether a held trade is going nowhere: half its time used and less
+    /// than a quarter R gained.
+    public static func stalled(entry: Double, initialStop: Double, price: Double, bullish: Bool, daysHeld: Int, holdDays: Int) -> Bool {
+        let risk = abs(entry - initialStop)
+        return risk > 0 && holdDays > 0 && daysHeld * 2 >= holdDays && (bullish ? price - entry : entry - price) < 0.25 * risk
     }
 }

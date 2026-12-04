@@ -23,7 +23,9 @@ Notebook is next open, if the market is still open.
 
 
 1. **Stocks to look at:** your watchlist, the stocks you hold in Finance and,
-   with "Also scan the market" on, a market scan. All scans cover US stocks
+   with "Also scan the market" on, a market scan plus the S&P 500's 25
+   strongest stocks over three months (from Explore's list and prices), so
+   pullbacks and breakouts in leaders are found before they move. All scans cover US stocks
    (no ETFs) worth at least $2 billion and priced at $5 or more.
    - **With Robinhood connected,** Robinhood's scanner runs four screens live,
      without saving anything to your account. Changes count the regular
@@ -40,30 +42,52 @@ Notebook is next open, if the market is still open.
      (its 20-day average) or is worth less than $2 billion. Change both in
      Settings → Trading; Last research says why each one was skipped. A
      market cap Yahoo doesn't give doesn't count against a stock.
-2. **Signals:** a year of daily prices for each stock. Rules score them:
-   trend (price and the 50- and 200-day averages), golden and death crosses,
-   MACD crosses, RSI oversold, recovering or overbought, breakouts and
-   breakdowns through the 20-day range on heavy volume, pullbacks to the 20-day
-   average in an uptrend, and Bollinger bands. A score of +2 or more is bullish
-   and −2 or less is bearish. Bearish setups count only when options are on.
+2. **Signals:** a year of daily prices for each stock, and SPY's for the
+   market. Rules score them: trend (price and the 50- and 200-day averages),
+   golden and death crosses, MACD crosses, RSI oversold, recovering or
+   overbought, breakouts and breakdowns through the 20-day range on heavy
+   volume, a 52-week high, pullbacks to the 20-day average in an uptrend,
+   Bollinger bands, and strength against the market over three months (10
+   points better or worse than SPY). A score of +2 or more is bullish.
+   - **Cautions** don't score but go to the model and the screen: a move
+     stretched more than 2.5 ATRs from the 20-day average, a possible selling
+     climax or blow-off, and the market's trend. As score penalties they cost
+     money when tested.
+   - **Rules switched off:** a rule that lost money over 30 or more trades in
+     Test the Rules (below) counts for nothing until a later test says otherwise.
+   - **Bearish setups** (−2 or less) need options on, and stay off until Test
+     the Rules shows them making money on your stocks: on five years of
+     prices for 45 stocks they lost about 0.24R a trade, in rising, mixed and
+     falling markets alike.
 3. **A closer look** at the strongest (up to eight a run, strongest first): the next
    earnings date, two days of headlines from Google News, and an
-   option chain three to ten weeks out (after earnings when possible). It then
-   picks the contract nearest the money and a debit spread to the target.
-   Contracts need open interest of at least 50 and a bid/ask spread under a
-   quarter of the price.
+   option chain five to twelve weeks out (the first expiration 35 days or
+   more away). It then picks the contract nearest the money and a debit
+   spread toward the target whose debit is at most half its width, so it can
+   make at least what it risks. Contracts need open interest of at least 100
+   and a bid/ask spread under 15% of the price (or 5¢).
+   - **Earnings:** a stock reporting within three trading days is skipped.
+     Otherwise trades are sold the day before the report, unless the model
+     says the trade is about the report.
+   - **One bet, not two:** a stock whose daily moves correlate 0.8 or more
+     with one you already have an alert or trade in, the same direction, is skipped.
 4. **The decision:** your AI model (Agent Settings) gets the numbers, the
-   headlines and the trades that fit your rules. It chooses one trade or
-   passes, and sets the stop, the target and how long to hold. Without a model,
-   only setups scoring ±3 become ideas, with default levels.
+   cautions, the market's trend, how each rule did in Test the Rules and on
+   past alerts, the headlines and the trades that fit your rules. It chooses
+   one trade or passes, and sets the stop, the target and how long to hold.
+   Low confidence halves the size (or passes if half is nothing). Without a
+   model, only setups scoring ±3 become ideas, with default levels.
 5. **Sizing:** Notebook sizes the trade from your rules, never the model.
    - **Stocks:** lose at most "risk per stock trade" (1% of $10,000 = $100) if
      the stop is hit. Spend at most "largest stock position" (20%).
    - **Options:** spend at most "most per option trade" (5%). That is the most
      the trade can lose.
-   - **Defaults:** the stop is 2 ATRs from the price and the target 3 ATRs.
-     The model's levels are used only when they're on the right side, within
-     5 ATRs, and the reward is at least the risk.
+   - **Defaults:** the stop is 1.5 ATRs from the price, the target 4.5 ATRs
+     (risk 1 to make 3) and the hold 20 trading days. On five years of prices
+     this made about 0.27R a trade against 0.17R for a stop at 2 ATRs and a
+     target at 3: winners were cut short. The model's levels are used only
+     when they're on the right side, within 5 ATRs, and the reward is at
+     least twice the risk.
 
 Only defined-risk trades are suggested: buying shares, calls and puts, and
 call or put debit spreads. Bearish ideas are always puts or put spreads, never
@@ -99,6 +123,14 @@ waits until you skip or sell something. There is no daily limit on alerts.
    minutes. When something you bought reaches its stop, its target or its exit
    date, you get a "Sell" notification. Options are due out four days before
    they expire. When you've sold, choose I Sold This… with the price.
+   Notebook also tells you, once each, when a spread is worth 75% or more of
+   its width (the rest comes slowly and can vanish), when a single option has
+   doubled, and when a trade has used half its time with less than a quarter
+   R gained. It doesn't move stops to breakeven: tested, that stopped out
+   trades that would have reached their target, and cost money.
+
+   **Spreads:** I Bought This… and I Sold This… ask for each leg's price, as
+   your broker shows them, and work out the net; both legs are kept with the trade.
 3. **Ending:** an alert you haven't acted on ends when the stock reaches the
    stop or target first, or after two trading days, since its price and plan
    go stale. It moves to Past Alerts; I Bought It Anyway… still works there.
@@ -109,6 +141,29 @@ keeps it running; locking (idle, sleep, ⌘L) pauses alerts until you unlock.
 The overview shows how many alerts are waiting, your profit on trades you
 logged (sold and still open), how many sold trades made money, and how much
 of the budget is free.
+
+## Keeping score
+
+**How alerts did** (on the overview) follows every alert, bought or not, and
+every setup the model passed on (or that was too small at half size), on the
+stock from the alert price to its stop, target or exit date, using daily
+prices after the alert's day. A day touching both stop and target counts as
+the stop, and gaps fill at the open. Results are in R (multiples of what the
+stop risked) and grouped: overall, bought or skipped, passed on, by direction,
+trade, confidence, how the stock was found, and rule. It measures the ideas,
+not your fills, so it can tell whether the model's passes and confidence
+help. Each alert shows its own result as "How it went". Scoring runs after
+each research; passed setups are cleared after six months.
+
+**Test the Rules** runs the rules over three years of daily prices for your
+watchlist, holdings and the S&P 500 leaders (with 20 large companies added
+when that's fewer than 40 stocks), entering at the close of each day scoring
+±2 or more with the default stop, target and hold, one trade at a time per
+stock. It shows results by rule, direction and score, and switches off rules
+that lost money (see Signals). It doesn't count commissions, slippage or
+option prices, and today's stocks are ones that survived, which flatters
+buying. `BacktestReportTests` runs the same test, and the old rules and
+other exits for comparison, on Yahoo chart files in `BACKTEST_DIR`.
 
 The watchlist shows each stock's volume today and its three-month average,
 and an alert shows the stock's 20-day average volume and market cap.
@@ -187,8 +242,9 @@ everything when Robinhood isn't connected.
 Settings, the watchlist and alerts (with the trades you logged) are
 "trading" records in the notebook database, and they sync through iCloud.
 iPhone builds from 19 October 2026 or later keep them unread until they get a
-Trading screen. The last research notes and prices stay on the Mac, in
-`trading-cache.json`.
+Trading screen. Setups passed on are "trading" records of type "candidate", kept for the
+scorecard. The last research notes, prices and Test the Rules results stay
+on the Mac, in `trading-cache.json`.
 
 ## The agent
 
@@ -201,7 +257,7 @@ skip or delete alerts, and run research when you ask. See
 ## Code
 
 - `native/Sources/NotebookCore/TradingMath.swift`: indicators, signal rules,
-  levels and sizing, tested in `TradingMathTests`.
+  levels, sizing, outcomes and the backtest, tested in `TradingMathTests`.
 - `ios/Notebook/TradingModel.swift`: research, alerts, your trades,
   watching, notifications and Yahoo Finance.
 - `ios/Notebook/RobinhoodLink.swift`: Robinhood sign-in and the read-only

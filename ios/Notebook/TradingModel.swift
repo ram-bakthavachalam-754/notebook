@@ -52,6 +52,21 @@ struct TradeIdea: Identifiable {
     }
     /// +1 for the leg bought, -1 for the leg sold: the net price is the sum of each leg's price times this.
     func legSign(_ leg: [String:Any]) -> Double { leg["side"] as? String == "sell" ? -1 : 1 }
+    /// How the plan played out on the stock, bought or not: "result"
+    /// (stop, target or time), "r" (multiples of the risk), "date", "exit".
+    var outcome: [String:Any]? { raw["outcome"] as? [String:Any] }
+    var outcomeR: Double? { (outcome?["r"] as? NSNumber)?.doubleValue }
+    /// The stop the plan started with; a held trade's stop moves to
+    /// breakeven once it's up one R.
+    var initialStop: Double { (raw["initialStop"] as? NSNumber)?.doubleValue ?? number("stop") }
+    /// The rules behind it ("breakout", "pullback"), for the scorecard.
+    var setups: [String] { strings("setups") }
+    var holdDays: Int { (raw["holdDays"] as? NSNumber)?.intValue ?? 20 }
+    /// A spread's width, its most value per share.
+    var spreadWidth: Double? {
+        let strikes = legs.compactMap { ($0["strike"] as? NSNumber)?.doubleValue }
+        return isSpread && strikes.count == 2 ? abs(strikes[0] - strikes[1]) : nil
+    }
     var vehicleLabel: String { ["stock":"Shares", "call":"Call", "put":"Put", "callSpread":"Call spread", "putSpread":"Put spread"][vehicle] ?? vehicle }
     /// Profit or loss on your trade at a unit value.
     func profit(_ trade: [String:Any], at value: Double?) -> Double? {
@@ -59,6 +74,16 @@ struct TradeIdea: Identifiable {
         let exit = (trade["closePrice"] as? NSNumber)?.doubleValue ?? value
         return exit.map { ($0 - price) * quantity * multiplier }
     }
+}
+
+/// The rules tested on past prices: results for every trade, by rule, by
+/// direction and by score.
+struct BacktestSummary: Codable {
+    var date: Date
+    var stocks: Int
+    var stats: [String:TradeStats]
+    var bullish: TradeStats, bearish: TradeStats
+    var byScore: [String:TradeStats]
 }
 
 /// A note from the last research run: why a stock was or wasn't an idea.
@@ -83,6 +108,13 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     @Published private(set) var lastResearch: Date?
     @Published private(set) var lastCheck: Date?
     @Published var error: String?
+    /// Setups looked at closely and passed on, followed to see whether passing was right.
+    @Published private(set) var candidates: [TradeIdea] = []
+    /// The rules tested on past prices; rules that lost money stop counting.
+    @Published private(set) var backtest: BacktestSummary?
+    @Published private(set) var backtesting = ""
+    /// The market's trend at the last research.
+    @Published private(set) var market: MarketContext?
     /// Ticker pages' price history and headlines, kept for this session.
     var pages: [String:(candles: [Candle], headlines: [[String:String]])] = [:]
     /// Why each stock from the last scan was on it, for the model and the notes.
@@ -127,6 +159,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             settings = Self.defaults.merging(saved) { _, new in new }
         }
         ideas = rows.filter { $0["type"] as? String == "idea" && $0["_syncConflict"] as? Bool != true }.map { TradeIdea(raw:$0) }.sorted { $0.created > $1.created }
+        candidates = rows.filter { $0["type"] as? String == "candidate" && $0["_syncConflict"] as? Bool != true }.map { TradeIdea(raw:$0) }.sorted { $0.created > $1.created }
     }
     func setting(_ key: String) -> Double { (settings[key] as? NSNumber)?.doubleValue ?? (Self.defaults[key] as? NSNumber)?.doubleValue ?? 0 }
     func flag(_ key: String) -> Bool { settings[key] as? Bool ?? Self.defaults[key] as? Bool ?? false }
@@ -165,6 +198,8 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     func recordReal(_ idea: TradeIdea, quantity: Double, price: Double, legPrices: [Double]? = nil, account: String) {
         var idea = idea, real: [String:Any] = ["status":"open", "quantity":quantity, "price":price, "openedAt":ISO8601DateFormatter().string(from:Date())]
         real["legPrices"] = legPrices
+        // Where the stock was, for the breakeven stop: an option's price isn't the stock's.
+        if let underlying = quotes[idea.ticker]?.price { real["underlying"] = underlying }
         if !account.isEmpty { real["financeAccount"] = account; saveSettings(["financeAccount":account]) }
         idea.raw["real"] = real
         save(idea); syncFinance(idea)
@@ -383,7 +418,10 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             let stop = idea.number("stop"), target = idea.number("target")
             let hitStop = idea.bullish ? price <= stop : price >= stop, hitTarget = idea.bullish ? price >= target : price <= target
             let late = idea.text("exitBy") <= today
-            guard let reason = hitStop ? "stop" : hitTarget ? "target" : late ? "time" : nil else { continue }
+            guard let reason = hitStop ? "stop" : hitTarget ? "target" : late ? "time" : nil else {
+                if idea.realOpen { manage(idea, price:price) }
+                continue
+            }
             let label = ["stop":"hit its stop", "target":"reached its target", "time":"reached its time limit"][reason]!
             if idea.realOpen, !idea.strings("alerts").contains(reason) {
                 var marked = idea; marked.raw["alerts"] = idea.strings("alerts") + [reason]; save(marked)
@@ -392,6 +430,49 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             if idea.pending { pass(idea, reason:reason) }
         }
         for idea in ideas where idea.pending && Self.tradingDays(since:idea.created) >= 2 { pass(idea, reason:"stale") }
+    }
+    /// A held trade between its stop and target: take a spread's profit near
+    /// its most or an option's double, and say when a trade is going nowhere.
+    /// Each is said once. (Moving the stop to breakeven was tested and cost
+    /// money: it stops out trades that would have reached their target.)
+    private func manage(_ idea: TradeIdea, price: Double) {
+        guard let real = idea.real else { return }
+        var marked = idea, said = idea.strings("alerts")
+        func once(_ key: String, _ title: String, _ body: String) {
+            guard !said.contains(key) else { return }
+            said.append(key); send(idea.id + key, title:title, body:body)
+        }
+        func usd(_ v: Double) -> String { v.formatted(.currency(code:"USD")) }
+        let entry = (real["underlying"] as? NSNumber)?.doubleValue ?? idea.number("price")
+        if let now = value(idea), let paid = (real["price"] as? NSNumber)?.doubleValue, paid > 0 {
+            if let width = idea.spreadWidth, now >= 0.75 * width {
+                once("takeProfit", "Sell \(idea.ticker): the spread is near its most", "It's worth \(usd(now)) a share of the \(usd(width)) it can reach. The last part comes slowly and can vanish, so taking it now is usually right.")
+            } else if idea.isOption, !idea.isSpread, now >= 2 * paid {
+                once("doubled", "\(idea.ticker): your option has doubled", "Bought at \(usd(paid)), now \(usd(now)). Selling at least half locks in the gain.")
+            }
+        }
+        let opened = (real["openedAt"] as? String).flatMap(ISO8601DateFormatter().date) ?? idea.created
+        if TradingMath.stalled(entry:entry, initialStop:idea.initialStop, price:price, bullish:idea.bullish, daysHeld:Self.tradingDays(since:opened), holdDays:idea.holdDays) {
+            once("stalled", "\(idea.ticker) is going nowhere", "Half its time is used with little gained. Selling frees the money for a better setup" + (idea.isOption ? ", and options lose value while they wait." : "."))
+        }
+        if said != idea.strings("alerts") { marked.raw["alerts"] = said; save(marked) }
+    }
+    /// The weekday before a date in New York: the last day to hold before an earnings report.
+    static func weekday(before date: Date) -> Date? {
+        var calendar = Calendar(identifier:.gregorian); calendar.timeZone = newYork
+        var day = calendar.startOfDay(for:date)
+        repeat { guard let previous = calendar.date(byAdding:.day, value:-1, to:day) else { return nil }; day = previous } while calendar.isDateInWeekend(day)
+        return day
+    }
+    /// Weekdays from today through a date, in New York.
+    static func tradingDays(until date: Date) -> Int {
+        var calendar = Calendar(identifier:.gregorian); calendar.timeZone = newYork
+        var day = calendar.startOfDay(for:Date()), count = 0
+        while let next = calendar.date(byAdding:.day, value:1, to:day), next <= date {
+            day = next
+            if !calendar.isDateInWeekend(day) { count += 1 }
+        }
+        return count
     }
     /// Weekdays that have started since a date, in New York.
     static func tradingDays(since date: Date) -> Int {
@@ -406,15 +487,16 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     private func send(_ id: String, title: String, body: String) { if flag("notify") { alerts.send(id, title:title, body:body) } }
 
     // MARK: Research
-    /// The day's research: score the watchlist, your holdings and (if on)
-    /// the market's biggest movers; look closely at the strongest; ask your
-    /// model for a plan; size it by your rules; tell you what to buy.
+    /// The day's research: score the watchlist, your holdings, market leaders
+    /// and (if on) the day's movers; look closely at the strongest setups; ask
+    /// your model for a plan; size it by your rules; tell you what to buy.
     func research() async {
         guard let notebook, notebook.unlocked, !researching else { return }
         researching = true; notes = []; defer { researching = false; progress = ""; lastResearch = Date(); saveCache() }
         progress = "Finding stocks…"
         var universe = watchlist + heldTickers.filter { !$0.contains(" ") && $0.count <= 6 }
-        // The scan: Robinhood's scanner when connected, else Yahoo's movers lists.
+        // The scan: Robinhood's scanner when connected, else Yahoo's movers
+        // lists, plus the S&P 500's leaders, found before they move.
         scanReasons = [:]
         if flag("scan") {
             let found = await robinhood.movers()
@@ -424,17 +506,23 @@ struct ResearchNote: Identifiable, Codable, Hashable {
                 for ticker in yahoo where scanReasons[ticker] == nil { scanReasons[ticker] = "Yahoo's most active, gainers and losers lists" }
                 universe += yahoo
             } else { universe += found.map(\.ticker) }
+            for leader in leaders() where scanReasons[leader.ticker] == nil { scanReasons[leader.ticker] = leader.reason; universe.append(leader.ticker) }
         }
         let busy = Set(ideas.filter(\.open).map(\.ticker))
         universe = Array(NSOrderedSet(array:universe.map { $0.uppercased() })) as? [String] ?? universe
         universe.removeAll { busy.contains($0) }
         guard !universe.isEmpty else { notes = [ResearchNote(ticker:"", text:"Add stocks to your watchlist, or turn on market scans, to get ideas.")]; return }
+        // The market's trend, which every idea is judged against.
+        market = TradingMath.market(await candles("SPY"))
+        let disabled = self.disabled
         progress = "Reading \(universe.count) charts…"
         var scored: [(ticker: String, candles: [Candle], signals: [TradeSignal], score: Int)] = []
-        let live = await robinhood.candles(universe)
-        for (ticker, candles) in live where candles.count >= 200 {
-            scored.append((ticker, candles, TradingMath.signals(candles), TradingMath.score(TradingMath.signals(candles))))
+        func add(_ ticker: String, _ candles: [Candle]) {
+            let signals = TradingMath.signals(candles, market:market)
+            scored.append((ticker, candles, signals, TradingMath.score(signals, disabled:disabled)))
         }
+        let live = await robinhood.candles(universe)
+        for (ticker, candles) in live where candles.count >= 200 { add(ticker, candles) }
         universe.removeAll { live[$0]?.count ?? 0 >= 200 }
         for chunk in stride(from:0, to:universe.count, by:8).map({ Array(universe[$0..<min($0 + 8, universe.count)]) }) {
             let results = await withTaskGroup(of:(String, [Candle]).self) { group in
@@ -442,9 +530,8 @@ struct ResearchNote: Identifiable, Codable, Hashable {
                 var out: [(String, [Candle])] = []; for await r in group { out.append(r) }; return out
             }
             for (ticker, candles) in results {
-                let signals = TradingMath.signals(candles)
                 guard TradingMath.indicators(candles) != nil else { notes.append(.init(ticker:ticker, text:"Not enough price history.")); continue }
-                scored.append((ticker, candles, signals, TradingMath.score(signals)))
+                add(ticker, candles)
             }
         }
         // Too thinly traded or too small to trade, however they were found. A
@@ -458,11 +545,18 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             guard let why else { return false }
             notes.append(.init(ticker:s.ticker, text:"Skipped: " + why + ".")); return true
         }
-        let options = flag("options")
-        let candidates = scored.filter { $0.score >= 2 || (options && $0.score <= -2) }.sorted { abs($0.score) > abs($1.score) }.prefix(Self.closerLooksPerRun)
-        for s in scored.sorted(by: { abs($0.score) > abs($1.score) }) where !candidates.contains(where: { $0.ticker == s.ticker }) {
-            let strong = s.score >= 2 || (options && s.score <= -2)
-            notes.append(.init(ticker:s.ticker, text:s.score == 0 ? "No clear signal." : (strong ? "Not among this run's strongest \(Self.closerLooksPerRun) (\(s.score > 0 ? "+" : "")\(s.score)): " : "Signals too weak (\(s.score > 0 ? "+" : "")\(s.score)): ") + s.signals.map(\.name).joined(separator:"; ")))
+        // A candidate needs a score of two or more. Bearish ones only when
+        // testing showed they make money: they lost in every market tested.
+        let bearish = bearishAllowed
+        func strong(_ s: (ticker: String, candles: [Candle], signals: [TradeSignal], score: Int)) -> Bool { s.score >= 2 || (bearish && s.score <= -2) }
+        let bearishOff = bearish ? [] : scored.filter { $0.score <= -2 }.sorted { $0.score < $1.score }.map(\.ticker)
+        if !bearishOff.isEmpty { notes.append(.init(ticker:"", text:bearishNote + " Bearish today: " + bearishOff.joined(separator:", ") + ".")) }
+        let candidates = scored.filter(strong).sorted { abs($0.score) > abs($1.score) }.prefix(Self.closerLooksPerRun)
+        for s in scored.sorted(by: { abs($0.score) > abs($1.score) }) where !candidates.contains(where: { $0.ticker == s.ticker }) && !bearishOff.contains(s.ticker) {
+            let points = "(\(s.score > 0 ? "+" : "")\(s.score)): "
+            let why = s.signals.isEmpty ? "No clear signal." : strong(s) ? "Not among this run's strongest \(Self.closerLooksPerRun) " + points
+                : s.score == 0 ? "Signals cancel out: " : "Signals too weak " + points
+            notes.append(.init(ticker:s.ticker, text:why == "No clear signal." ? why : why + s.signals.map(\.name).joined(separator:"; ")))
         }
         for (index, candidate) in candidates.enumerated() {
             guard notebook.unlocked else { return }
@@ -480,10 +574,43 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             } catch { notes.append(.init(ticker:candidate.ticker, text:"Couldn't research: " + error.localizedDescription)) }
         }
         await check()
+        progress = "Scoring past alerts…"
+        await scoreOutcomes()
     }
+    /// The S&P 500's strongest stocks over three months, where pullbacks and
+    /// breakouts work best, and (with options on) its weakest, for bearish
+    /// setups. From Explore's list and prices; none until Explore has loaded them.
+    func leaders() -> [(ticker: String, reason: String)] {
+        guard let explore = notebook?.explore else { return [] }
+        let ranked = explore.symbols(in:"SP").compactMap { s in explore.change(s, "3M").map { (ticker:s, change:$0) } }.sorted { $0.change > $1.change }
+        guard ranked.count >= 50 else { return [] }
+        var out = ranked.prefix(25).map { (ticker:$0.ticker, reason:"S&P 500 leader: " + String(format:"%+.0f%%", $0.change) + " over 3 months") }
+        if bearishAllowed { out += ranked.suffix(10).map { (ticker:$0.ticker, reason:"S&P 500 laggard: " + String(format:"%+.0f%%", $0.change) + " over 3 months") } }
+        return out
+    }
+    /// Bearish ideas (puts and put spreads) only when options are on and
+    /// testing on your stocks showed they make money over 30 or more trades.
+    /// On five years of prices they lost in rising, mixed and falling markets.
+    var bearishAllowed: Bool {
+        guard flag("options"), let b = backtest?.bearish else { return false }
+        return b.trades >= 30 && b.averageR > 0
+    }
+    var bearishNote: String {
+        if let b = backtest?.bearish, b.trades > 0 { return "Bearish setups are off: tested on your stocks they made \(String(format:"%+.2f", b.averageR))R a trade over \(b.trades) trades. They come back if a later test shows them making money." }
+        return "Bearish setups are off until Test the Rules (on the Overview) shows them making money on your stocks. On five years of prices they lost money in every kind of market."
+    }
+    /// Rules that lost money in the backtest, which stop counting.
+    var disabled: Set<String> { backtest.map { TradingMath.losers($0.stats) } ?? [] }
+    /// What each rule is called on screen.
+    static let setupNames = ["uptrend":"Uptrend", "downtrend":"Downtrend", "goldenCross":"Golden cross", "deathCross":"Death cross", "pullback":"Pullback in an uptrend",
+                             "breakout":"Breakout above the 20-day high", "newHigh":"52-week high", "breakdown":"Breakdown below the 20-day low",
+                             "oversoldBounce":"RSI recovered from oversold", "oversold":"Oversold (RSI under 30)", "overbought":"Overbought (RSI over 75)",
+                             "belowBollinger":"Below the lower Bollinger band", "aboveBollinger":"Above the upper Bollinger band", "macdUp":"MACD cross up", "macdDown":"MACD cross down",
+                             "strongerThanMarket":"Stronger than the market", "weakerThanMarket":"Weaker than the market"]
+    static func setupName(_ key: String) -> String { setupNames[key] ?? key }
 
     private static let system = """
-    You are a disciplined swing trader and risk manager helping one person trade a small account. You decide from the data you are given only: price indicators, signals, the earnings date, recent headlines and the trade choices listed. You never invent news, numbers or prices. You protect capital first: pass whenever the setup is unclear, the headlines contradict the chart, or earnings are about to make the move a coin flip. You only choose among the listed choices. Reply with a single JSON object and nothing else.
+    You are a disciplined swing trader and risk manager helping one person trade a small account. You decide from the data you are given only: price indicators, signals, the market's trend, how each rule has done before, the earnings date, recent headlines and the trade choices listed. You never invent news, numbers or prices. You protect capital first: pass whenever the setup is unclear, the headlines contradict the chart, the move has already happened, or earnings are about to make the move a coin flip. You only choose among the listed choices. Reply with a single JSON object and nothing else.
     """
     /// One candidate, looked at closely: the earnings date, headlines and
     /// option choices, then your model's decision (or the rules alone without a model).
@@ -493,7 +620,19 @@ struct ResearchNote: Identifiable, Codable, Hashable {
         let levels = TradingMath.levels(price:price, atr:ind.atr14, bullish:bullish)
         let budget = setting("budget"), cash = available, room = riskRoom
         let earnings = quote?.earnings.flatMap { $0 > Date() ? $0 : nil }
-        let earningsDays = earnings.map { Int(($0.timeIntervalSinceNow / 86400).rounded(.up)) }
+        let earningsDays = earnings.map { Self.tradingDays(until:$0) }
+        let setups = signals.filter { $0.caution == 0 && $0.weight != 0 && ($0.weight > 0) == bullish }.map(\.key)
+        // Too close to earnings: the report, not the setup, would decide it.
+        if let earningsDays, earningsDays <= 3 {
+            notes.append(.init(ticker:ticker, text:"Earnings in \(earningsDays) trading day\(earningsDays == 1 ? "" : "s"): the report would decide this trade, so it waits.")); return nil
+        }
+        // One bet, not two: skip a stock that moves with one you already have going the same way.
+        for other in ideas where other.open && other.bullish == bullish && other.ticker != ticker {
+            if let c = TradingMath.correlation(candles, await cachedCandles(other.ticker)), c >= 0.8 {
+                notes.append(.init(ticker:ticker, text:"Moves with \(other.ticker) (correlation \(String(format:"%.2f", c))), which you already have \(other.realOpen ? "a trade" : "an alert") in the same direction: it would double the bet.")); return nil
+            }
+        }
+        let lastBeforeEarnings = earnings.flatMap(Self.weekday(before:))
         let headlines = await Self.headlines(ticker, name:quote?.name ?? ticker, days:2)
         // The choices: shares (long only, so the risk is the stop), and when
         // options are on, a single option and a debit spread.
@@ -506,10 +645,10 @@ struct ResearchNote: Identifiable, Codable, Hashable {
         var legsFor: [String:[YahooFinance.OptionContract]] = [:]
         var chain: (calls: [YahooFinance.OptionContract], puts: [YahooFinance.OptionContract])?
         if flag("options") {
-            chain = await robinhood.optionChain(ticker, price:price, after:earnings)
+            chain = await robinhood.optionChain(ticker, price:price)
             // Yahoo's chain when Robinhood's has nothing that passes the liquidity check.
             let side = { (c: (calls: [YahooFinance.OptionContract], puts: [YahooFinance.OptionContract])) in bullish ? c.calls : c.puts }
-            if chain.map({ !side($0).contains(where:\.liquid) }) ?? true, let yahoo = await YahooFinance.chain(ticker, after:earnings) { chain = yahoo }
+            if chain.map({ !side($0).contains(where:\.liquid) }) ?? true, let yahoo = await YahooFinance.chain(ticker) { chain = yahoo }
         }
         if let chain {
             let type = bullish ? "call" : "put"
@@ -521,34 +660,51 @@ struct ResearchNote: Identifiable, Codable, Hashable {
                     choices[type] = ["contract":long.label(ticker), "premium":long.mark, "contracts":single, "maxLoss":Double(single) * long.mark * 100, "impliedVolatility":(long.iv * 100).rounded()]
                     if let delta = long.delta { choices[type]?["delta"] = (delta * 100).rounded() / 100 }
                 }
-                let beyond = contracts.filter { bullish ? $0.strike > long.strike : $0.strike < long.strike }
-                if let short = beyond.min(by: { abs($0.strike - levels.target) < abs($1.strike - levels.target) }) {
+                // The short leg: near the target and not far past it, with the
+                // debit at most half the width, so the spread can make at least what it risks.
+                let reach = abs(levels.target - price) * 1.25
+                let beyond = contracts.filter { (bullish ? $0.strike > long.strike : $0.strike < long.strike) && abs($0.strike - price) <= reach }
+                for short in beyond.sorted(by: { abs($0.strike - levels.target) < abs($1.strike - levels.target) }) {
                     let debit = long.mark - short.mark, width = abs(short.strike - long.strike)
+                    guard debit > 0, debit <= width * 0.5 else { continue }
                     let count = fit(TradingMath.contracts(budget:budget, cash:cash, maxOptionPercent:setting("maxOptionPercent"), debit:debit), debit:debit)
-                    if debit > 0, debit < width, count > 0 {
-                        legsFor[type + "Spread"] = [long, short]
-                        choices[type + "Spread"] = ["buy":long.label(ticker), "sell":short.label(ticker), "debit":debit, "contracts":count, "maxLoss":Double(count) * debit * 100, "maxGain":Double(count) * (width - debit) * 100]
-                    }
+                    guard count > 0 else { continue }
+                    legsFor[type + "Spread"] = [long, short]
+                    choices[type + "Spread"] = ["buy":long.label(ticker), "sell":short.label(ticker), "debit":debit, "contracts":count, "maxLoss":Double(count) * debit * 100,
+                                                "maxGain":Double(count) * (width - debit) * 100, "gainToRisk":((width - debit) / debit * 100).rounded() / 100]
+                    break
                 }
             }
         }
-        guard !choices.isEmpty else { notes.append(.init(ticker:ticker, text:bullish ? "Bullish, but no trade fits your budget and risk rules." : "Bearish, but no put fits your budget and risk rules.")); return nil }
+        guard !choices.isEmpty else { notes.append(.init(ticker:ticker, text:bullish ? "Bullish, but no trade fits your budget and risk rules." : "Bearish, but no put or spread fits your budget, risk and liquidity rules.")); return nil }
 
         var decision: [String:Any]
         var source = "Rules"
         if notebook.agent.canSummarize {
-            let facts: [String:Any] = ["ticker":ticker, "name":quote?.name ?? ticker, "date":Self.day.string(from:Date()), "direction":bullish ? "bullish" : "bearish",
-                                       "signals":signals.map { ["signal":$0.name, "weight":$0.weight] }, "indicators":ind.summary, "currentPrice":price, "foundBy":scanReasons[ticker] ?? "watchlist or holdings",
-                                       "earningsDate":earnings.map(Self.day.string) ?? "none known", "daysToEarnings":earningsDays ?? -1,
-                                       "headlines":headlines, "defaultStop":levels.stop, "defaultTarget":levels.target, "choices":choices,
+            // How each rule behind this idea has done: tested on past prices, and on past alerts.
+            var history: [String:Any] = [:]
+            let live = scorecardBySetup
+            for key in Set(setups) {
+                var row: [String:Any] = [:]
+                if let t = backtest?.stats[key], t.trades > 0 { row["backtest"] = ["trades":t.trades, "winRate":(t.winRate * 100).rounded(), "averageR":(t.averageR * 100).rounded() / 100] }
+                if let t = live[key], t.trades > 0 { row["pastAlerts"] = ["trades":t.trades, "winRate":(t.winRate * 100).rounded(), "averageR":(t.averageR * 100).rounded() / 100] }
+                if !row.isEmpty { history[Self.setupName(key)] = row }
+            }
+            var facts: [String:Any] = ["ticker":ticker, "name":quote?.name ?? ticker, "date":Self.day.string(from:Date()), "direction":bullish ? "bullish" : "bearish",
+                                       "signals":signals.filter { $0.caution == 0 }.map { ["signal":$0.name, "weight":$0.weight] }, "cautions":signals.filter { $0.caution != 0 }.map(\.name),
+                                       "indicators":ind.summary, "currentPrice":price, "foundBy":scanReasons[ticker] ?? "watchlist or holdings",
+                                       "earningsDate":earnings.map(Self.day.string) ?? "none known", "tradingDaysToEarnings":earningsDays ?? -1,
+                                       "headlines":headlines, "defaultStop":levels.stop, "defaultTarget":levels.target, "choices":choices, "ruleHistory":history,
                                        "account":["budget":budget, "cash":cash, "riskPercentPerStockTrade":setting("riskPercent"), "maxOptionPercent":setting("maxOptionPercent"), "totalRiskLimit":riskLimit, "riskRoomLeft":room]]
+            if let market { facts["market"] = ["spyAbove200Day":!market.downtrend, "spyUptrend":market.uptrend, "spyChangePercent3Months":(market.change60 * 10).rounded() / 10] }
+            if let lastBeforeEarnings { facts["lastDayBeforeEarnings"] = Self.day.string(from:lastBeforeEarnings) }
             let prompt = """
             Decide whether to trade this setup in the next few days to weeks. Data:
             \(try jsonString(facts))
 
             Reply with JSON only:
-            {"action": one of \(try jsonString(Array(choices.keys).sorted() + ["pass"])), "confidence": "low"|"medium"|"high", "summary": one sentence a beginner understands, "reasons": [up to 4 short strings], "risks": [up to 3 short strings], "stop": price of \(ticker) where the idea is wrong, "target": price of \(ticker) to take profit, "holdDays": trading days to give it (3 to 30)}
-            Prefer spreads when implied volatility is high. Avoid single options when earnings fall before expiration unless that is the point of the trade, and say so in risks. Stop and target are prices of the stock, not the option.
+            {"action": one of \(try jsonString(Array(choices.keys).sorted() + ["pass"])), "confidence": "low"|"medium"|"high", "summary": one sentence a beginner understands, "reasons": [up to 4 short strings], "risks": [up to 3 short strings], "stop": price of \(ticker) where the idea is wrong, "target": price of \(ticker) to take profit, "holdDays": trading days to give it (3 to 30; 20 tested best), "holdThroughEarnings": true only if the trade is meant to play the earnings report}
+            The default stop (1.5 ATRs) and target (4.5 ATRs) made the most when tested on five years of prices; a target closer than twice the stop's distance is replaced by the defaults, since cutting winners short cost money. Trades are sold the day before earnings unless holdThroughEarnings is true, so plan to be right before then. Take cautions seriously: a stretched or climactic move usually gives back part of itself. Weigh ruleHistory (R is the result in multiples of the risk; above 0 made money): rules that lost money over many trades deserve less trust. Prefer spreads when implied volatility is high. Low confidence halves the size, so use it honestly. Stop and target are prices of the stock, not the option.
             """
             let reply = try await notebook.agent.write(system:Self.system, prompt:prompt, maxTokens:4000)
             guard let start = reply.firstIndex(of:"{"), let end = reply.lastIndex(of:"}"),
@@ -558,12 +714,16 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             // Without a model: only strong setups, and the plainest trade.
             guard abs(score) >= 3 else { notes.append(.init(ticker:ticker, text:"Signals \(score > 0 ? "+" : "")\(score). Set up a model in Agent Settings for a closer look at weaker setups.")); return nil }
             let action = bullish ? (choices["stock"] != nil ? "stock" : choices["callSpread"] != nil ? "callSpread" : "call") : (choices["putSpread"] != nil ? "putSpread" : "put")
-            decision = ["action":action, "confidence":"low", "summary":signals.first?.name ?? "", "reasons":signals.map(\.name), "risks":earningsDays.map { $0 <= 30 ? ["Earnings in \($0) days"] : [] } ?? [], "holdDays":15]
+            decision = ["action":action, "confidence":"medium", "summary":signals.first?.name ?? "", "reasons":signals.filter { $0.caution == 0 && $0.weight != 0 && ($0.weight > 0) == bullish }.map(\.name),
+                        "risks":signals.filter { $0.caution != 0 || ($0.weight != 0 && ($0.weight > 0) != bullish) }.map(\.name), "holdDays":20]
         }
         let action = decision["action"] as? String ?? "pass"
-        guard action != "pass", let choice = choices[action] else {
-            notes.append(.init(ticker:ticker, text:"Passed: " + (decision["summary"] as? String ?? "the model saw no good trade."))); return nil
+        func passed(_ why: String) -> TradeIdea? {
+            notes.append(.init(ticker:ticker, text:why))
+            saveCandidate(ticker, price:price, stop:levels.stop, target:levels.target, bullish:bullish, setups:setups, score:score, why:why)
+            return nil
         }
+        guard action != "pass", let choice = choices[action] else { return passed("Passed: " + (decision["summary"] as? String ?? "the model saw no good trade.")) }
         var stop = (decision["stop"] as? NSNumber)?.doubleValue ?? levels.stop, target = (decision["target"] as? NSNumber)?.doubleValue ?? levels.target
         if !TradingMath.sensible(price:price, atr:ind.atr14, stop:stop, target:target, bullish:bullish) { (stop, target) = levels }
         // Shares are re-sized to the stop actually chosen.
@@ -571,9 +731,18 @@ struct ResearchNote: Identifiable, Codable, Hashable {
         if action == "stock" {
             quantity = fit(TradingMath.shares(budget:budget, cash:cash, riskPercent:setting("riskPercent"), maxPositionPercent:setting("maxPositionPercent"), price:price, stop:stop), stop:stop)
         } else { unit = (choice["premium"] ?? choice["debit"]) as? Double ?? 0 }
+        // Low confidence: half the size, or none if half is nothing.
+        let confidence = decision["confidence"] as? String ?? "low"
+        if confidence == "low" {
+            guard quantity / 2 > 0 else { return passed("Low confidence, and too small to trade at half size: " + (decision["summary"] as? String ?? "")) }
+            quantity /= 2
+        }
         guard quantity > 0 else { notes.append(.init(ticker:ticker, text:"No position size fits your rules.")); return nil }
-        let holdDays = min(30, max(3, (decision["holdDays"] as? NSNumber)?.intValue ?? 15))
+        let holdDays = min(30, max(3, (decision["holdDays"] as? NSNumber)?.intValue ?? 20))
         var exitBy = Calendar.current.date(byAdding:.day, value:Int(Double(holdDays) * 1.4), to:Date())!
+        // Out the day before earnings, unless the trade is about them.
+        let throughEarnings = decision["holdThroughEarnings"] as? Bool == true
+        if !throughEarnings, let lastBeforeEarnings, lastBeforeEarnings < exitBy { exitBy = lastBeforeEarnings }
         func cents(_ v: Double) -> Double { (v * 100).rounded() / 100 }
         (stop, target, unit) = (cents(stop), cents(target), cents(unit))
         let legs: [[String:Any]] = (legsFor[action] ?? []).enumerated().map { i, c in
@@ -581,13 +750,123 @@ struct ResearchNote: Identifiable, Codable, Hashable {
         }
         // Options are closed a few days before they expire.
         if let expiration = legsFor[action]?.first?.expiration { exitBy = min(exitBy, expiration.addingTimeInterval(-4 * 86400)) }
+        guard Self.tradingDays(until:exitBy) >= 3 else { return passed("Earnings come too soon to give the trade time (out by \(Self.day.string(from:exitBy))).") }
         let now = ISO8601DateFormatter().string(from:Date())
+        var risks = (decision["risks"] as? [String] ?? []).prefix(3).map { $0 }
+        if let lastBeforeEarnings, !throughEarnings, exitBy == lastBeforeEarnings { risks.append("Sold the day before earnings on \(earnings.map(Self.day.string) ?? ""), so the report can't decide it") }
         return TradeIdea(raw:["id":UUID().uuidString.lowercased(), "type":"idea", "ticker":ticker, "name":quote?.name ?? ticker, "createdAt":now, "modifiedAt":now,
-                              "bullish":bullish, "vehicle":action, "price":price, "stop":stop, "target":target, "exitBy":Self.day.string(from:exitBy), "legs":legs,
-                              "unitCost":unit, "quantity":quantity, "confidence":decision["confidence"] as? String ?? "low", "summary":decision["summary"] as? String ?? "",
-                              "reasons":(decision["reasons"] as? [String] ?? []).prefix(4).map { $0 }, "risks":(decision["risks"] as? [String] ?? []).prefix(3).map { $0 },
-                              "signals":signals.map(\.name), "score":score, "earnings":earnings.map(Self.day.string) ?? "", "source":source, "foundBy":watchlist.contains(ticker) ? "Your watchlist" : heldTickers.contains(ticker) ? "Your holdings" : scanReasons[ticker] ?? "",
+                              "bullish":bullish, "vehicle":action, "price":price, "stop":stop, "initialStop":stop, "target":target, "exitBy":Self.day.string(from:exitBy), "holdDays":holdDays, "legs":legs,
+                              "unitCost":unit, "quantity":quantity, "confidence":confidence, "summary":decision["summary"] as? String ?? "",
+                              "reasons":(decision["reasons"] as? [String] ?? []).prefix(4).map { $0 }, "risks":risks,
+                              "signals":signals.map(\.name), "setups":setups, "score":score, "earnings":earnings.map(Self.day.string) ?? "", "throughEarnings":throughEarnings, "source":source,
+                              "foundBy":watchlist.contains(ticker) ? "Your watchlist" : heldTickers.contains(ticker) ? "Your holdings" : scanReasons[ticker] ?? "",
                               "headlines":headlines.prefix(6).map { $0 }, "indicators":ind.summary])
+    }
+    /// A stock's candles from the ticker-page cache, fetched once.
+    private func cachedCandles(_ ticker: String) async -> [Candle] {
+        if let cached = pages[ticker]?.candles, !cached.isEmpty { return cached }
+        let fetched = await candles(ticker)
+        pages[ticker, default:([], [])].candles = fetched
+        return fetched
+    }
+    /// A setup looked at closely but not alerted, kept to see later whether
+    /// passing was right. Not shown as an alert.
+    private func saveCandidate(_ ticker: String, price: Double, stop: Double, target: Double, bullish: Bool, setups: [String], score: Int, why: String) {
+        let now = ISO8601DateFormatter().string(from:Date())
+        let exitBy = Calendar.current.date(byAdding:.day, value:28, to:Date())!
+        let record: [String:Any] = ["id":UUID().uuidString.lowercased(), "type":"candidate", "ticker":ticker, "createdAt":now, "modifiedAt":now, "bullish":bullish, "price":price,
+                                    "stop":(stop * 100).rounded() / 100, "target":(target * 100).rounded() / 100, "exitBy":Self.day.string(from:exitBy), "setups":setups, "score":score, "why":why]
+        try? store.save(kind:"trading", record:record)
+    }
+
+    // MARK: Scorecard
+    /// Follows alerts (bought or not) and passed setups to their stop, target
+    /// or time limit on daily prices, so the scorecard can say what works.
+    /// Old passed setups are cleared after six months.
+    func scoreOutcomes() async {
+        guard notebook?.unlocked == true else { return }
+        let today = Self.day.string(from:Date())
+        let due = (ideas + candidates).filter { $0.outcome == nil && Self.day.string(from:$0.created) < today && !$0.text("exitBy").isEmpty }.prefix(80)
+        var bars: [String:[Candle]] = [:], changed = false
+        for idea in due {
+            if bars[idea.ticker] == nil { bars[idea.ticker] = await candles(idea.ticker) }
+            guard let lastDay = Self.day.date(from:idea.text("exitBy")),
+                  let o = TradingMath.outcome(bars[idea.ticker] ?? [], after:idea.created, entry:idea.number("price"), stop:idea.initialStop, target:idea.number("target"), bullish:idea.bullish, lastDay:lastDay) else { continue }
+            var record = idea.raw
+            record["outcome"] = ["result":o.result, "r":(o.r * 100).rounded() / 100, "date":Self.day.string(from:o.date), "exit":(o.exit * 100).rounded() / 100]
+            record["modifiedAt"] = ISO8601DateFormatter().string(from:Date())
+            if (try? store.save(kind:"trading", record:record)) != nil { changed = true }
+        }
+        let old = Date().addingTimeInterval(-180 * 86400)
+        for candidate in candidates where candidate.outcome != nil && candidate.created < old { if (try? store.delete(kind:"trading", record:candidate.raw)) != nil { changed = true } }
+        if changed { reload(); Task { await notebook?.sync() } }
+    }
+    /// One row of the scorecard: a group of alerts and how they did on the stock.
+    struct ScoreRow: Identifiable { var group: String; var label: String; var stats: TradeStats; var id: String { group + "/" + label } }
+    /// How alerts did if taken at the alert price with the plan's stop, target
+    /// and time limit, measured on the stock, grouped every useful way.
+    var scorecard: [ScoreRow] {
+        let scored = ideas.filter { $0.outcomeR != nil }
+        var rows: [ScoreRow] = []
+        func add(_ group: String, _ label: String, _ items: [TradeIdea]) {
+            var stats = TradeStats(); for item in items { stats.add(item.outcomeR ?? 0) }
+            if stats.trades > 0 { rows.append(ScoreRow(group:group, label:label, stats:stats)) }
+        }
+        add("Overall", "Every alert", scored)
+        add("Overall", "Alerts you bought", scored.filter { $0.real != nil })
+        add("Overall", "Alerts you skipped or missed", scored.filter { $0.real == nil })
+        add("Overall", "Setups passed on (by the model or for low confidence)", candidates.filter { $0.outcomeR != nil })
+        add("By direction", "Bullish", scored.filter(\.bullish)); add("By direction", "Bearish", scored.filter { !$0.bullish })
+        for vehicle in ["stock", "call", "put", "callSpread", "putSpread"] { add("By trade", scored.first { $0.vehicle == vehicle }?.vehicleLabel ?? vehicle, scored.filter { $0.vehicle == vehicle }) }
+        for level in ["high", "medium", "low"] { add("By confidence", level.capitalized, scored.filter { $0.text("confidence") == level }) }
+        add("Found by", "Your watchlist", scored.filter { $0.text("foundBy") == "Your watchlist" })
+        add("Found by", "Your holdings", scored.filter { $0.text("foundBy") == "Your holdings" })
+        add("Found by", "S&P 500 leaders and laggards", scored.filter { $0.text("foundBy").hasPrefix("S&P 500") })
+        add("Found by", "Market scan", scored.filter { let f = $0.text("foundBy"); return !f.isEmpty && f != "Your watchlist" && f != "Your holdings" && !f.hasPrefix("S&P 500") })
+        for (key, _) in scorecardBySetup.sorted(by: { $0.value.trades > $1.value.trades }) { add("By rule", Self.setupName(key), scored.filter { $0.setups.contains(key) }) }
+        return rows
+    }
+    /// Past alerts' results by the rule behind them.
+    var scorecardBySetup: [String:TradeStats] {
+        var out: [String:TradeStats] = [:]
+        for idea in ideas { if let r = idea.outcomeR { for key in Set(idea.setups) { out[key, default:TradeStats()].add(r) } } }
+        return out
+    }
+
+    // MARK: Backtest
+    /// The rules run over three years of daily prices for your watchlist,
+    /// holdings and the market's leaders: what each would have made, in R.
+    /// Rules that lost money over 30 or more trades stop counting in research.
+    func runBacktest() async {
+        guard backtesting.isEmpty, notebook?.unlocked == true else { return }
+        backtesting = "Loading three years of prices…"; defer { backtesting = "" }
+        let core = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "V", "LLY", "UNH", "XOM", "COST", "HD", "NFLX", "AMD", "CRM", "ORCL", "CAT"]
+        let mine = watchlist + heldTickers.filter { !$0.contains(" ") && $0.count <= 6 } + leaders().map(\.ticker)
+        let universe = Array(NSOrderedSet(array:(mine + (mine.count < 40 ? core : [])).map { $0.uppercased() })) as? [String] ?? []
+        let spy = await YahooFinance.candles("SPY", range:"3y")
+        var all: [String:[Candle]] = [:]
+        for chunk in stride(from:0, to:universe.count, by:8).map({ Array(universe[$0..<min($0 + 8, universe.count)]) }) {
+            let results = await withTaskGroup(of:(String, [Candle]).self) { group in
+                for ticker in chunk { group.addTask { (ticker, await YahooFinance.candles(ticker, range:"3y")) } }
+                var out: [(String, [Candle])] = []; for await r in group { out.append(r) }; return out
+            }
+            for (ticker, candles) in results where candles.count > 300 { all[ticker] = candles }
+            backtesting = "Loaded \(all.count) of \(universe.count) stocks…"
+        }
+        guard !all.isEmpty else { error = "Couldn't load price history to test the rules."; return }
+        backtesting = "Testing the rules on \(all.count) stocks…"
+        let market = spy.isEmpty ? nil : spy
+        let trades = await withTaskGroup(of:[BacktestTrade].self) { group in
+            for candles in all.values { group.addTask { TradingMath.backtest(candles, market:market) } }
+            var out: [BacktestTrade] = []; for await t in group { out += t }; return out
+        }
+        var byScore: [String:TradeStats] = [:], bullish = TradeStats(), bearish = TradeStats()
+        for t in trades {
+            byScore[abs(t.score) >= 4 ? "4+" : String(abs(t.score)), default:TradeStats()].add(t.r)
+            if t.bullish { bullish.add(t.r) } else { bearish.add(t.r) }
+        }
+        backtest = BacktestSummary(date:Date(), stocks:all.count, stats:TradingMath.stats(trades), bullish:bullish, bearish:bearish, byScore:byScore)
+        saveCache()
     }
     /// A year or more of daily candles: Robinhood's when connected, else Yahoo's.
     func candles(_ ticker: String) async -> [Candle] {
@@ -609,12 +888,12 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     }
 
     // MARK: Cache
-    private struct Cache: Codable { var lastResearch: Date?; var notes: [ResearchNote] }
+    private struct Cache: Codable { var lastResearch: Date?; var notes: [ResearchNote]; var backtest: BacktestSummary? }
     private func loadCache() {
         guard let data = try? Data(contentsOf:cacheURL), let cache = try? JSONDecoder().decode(Cache.self, from:data) else { return }
-        lastResearch = cache.lastResearch; notes = cache.notes
+        lastResearch = cache.lastResearch; notes = cache.notes; backtest = cache.backtest
     }
-    private func saveCache() { try? JSONEncoder().encode(Cache(lastResearch:lastResearch, notes:notes)).write(to:cacheURL, options:.atomic) }
+    private func saveCache() { try? JSONEncoder().encode(Cache(lastResearch:lastResearch, notes:notes, backtest:backtest)).write(to:cacheURL, options:.atomic) }
 }
 
 // MARK: Agent
@@ -665,6 +944,12 @@ extension TradingModel {
                             "schedule":"Weekdays at 9:45 AM and 3:30 PM New York time (\(Self.researchTimesHere) here), on the Mac while Notebook is open and unlocked",
                             "notes":notes.map { ["ticker":$0.ticker, "text":$0.text] }],
                 "marketOpen":marketHours, "robinhoodConnected":robinhood.connected, "heldInFinance":heldTickers,
+                "scorecard":["note":"Each alert (bought or not) and each setup passed on, followed on the stock to its stop, target or time limit. R is the result in multiples of the risk.",
+                             "rows":scorecard.map { ["group":$0.group, "label":$0.label, "trades":$0.stats.trades, "winRate":($0.stats.winRate * 100).rounded(), "averageR":($0.stats.averageR * 100).rounded() / 100, "totalR":($0.stats.totalR * 100).rounded() / 100] }],
+                "backtest":backtest.map { b -> [String:Any] in
+                    ["testedOn":Self.day.string(from:b.date), "stocks":b.stocks, "rulesSwitchedOff":disabled.map(Self.setupName).sorted(),
+                     "byRule":b.stats.mapValues { ["trades":$0.trades, "winRate":($0.winRate * 100).rounded(), "averageR":($0.averageR * 100).rounded() / 100] }]
+                } ?? NSNull(),
                 "decisionsBy":notebook?.agent.canSummarize == true ? notebook?.agent.modelLabel ?? "your model" : "rules only (no model in Agent Settings)"]
     }
     private func agentAlerts(_ args: [String:Any]) async -> [String:Any] {
@@ -857,8 +1142,9 @@ enum YahooFinance {
         var robinhoodID = ""
         var delta: Double?
         var mark: Double { bid > 0 && ask >= bid ? (bid + ask) / 2 : last }
-        /// Enough interest, a real price and a spread under a quarter of it.
-        var liquid: Bool { openInterest >= 50 && mark >= 0.1 && (bid <= 0 || (ask - bid) <= mark * 0.25) }
+        /// Enough interest, a real price, and a bid-ask spread under 15% of it
+        /// (or a nickel): wider spreads cost too much getting in and out, twice for a spread.
+        var liquid: Bool { openInterest >= 100 && mark >= 0.1 && (bid <= 0 || (ask - bid) <= max(0.05, mark * 0.15)) }
         func label(_ ticker: String) -> String {
             "\(ticker) \(expiration.formatted(.dateTime.month(.abbreviated).day().year())) $\(strike.formatted(.number.precision(.fractionLength(0...2)))) \(type)"
         }
@@ -917,9 +1203,9 @@ enum YahooFinance {
         }
         return out
     }
-    /// A year of daily candles.
-    static func candles(_ ticker: String) async -> [Candle] {
-        guard let data = await Session.shared.data("https://query1.finance.yahoo.com/v8/finance/chart/\(symbol(ticker))?interval=1d&range=1y", crumbed:false),
+    /// Daily candles: a year, or `range` ("3y") for testing the rules.
+    static func candles(_ ticker: String, range: String = "1y") async -> [Candle] {
+        guard let data = await Session.shared.data("https://query1.finance.yahoo.com/v8/finance/chart/\(symbol(ticker))?interval=1d&range=\(range)", crumbed:false),
               let root = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               let result = ((root["chart"] as? [String:Any])?["result"] as? [[String:Any]])?.first, let stamps = result["timestamp"] as? [NSNumber],
               let q = ((result["indicators"] as? [String:Any])?["quote"] as? [[String:Any]])?.first else { return [] }
@@ -949,15 +1235,13 @@ enum YahooFinance {
         }
         return out
     }
-    /// Calls and puts for one expiration three to ten weeks out, after the
-    /// earnings date when there is one in that window.
-    static func chain(_ ticker: String, after earnings: Date?) async -> (calls: [OptionContract], puts: [OptionContract])? {
+    /// Calls and puts for one expiration five to twelve weeks out (see TradingMath.expiration).
+    static func chain(_ ticker: String) async -> (calls: [OptionContract], puts: [OptionContract])? {
         guard let data = await Session.shared.data("https://query2.finance.yahoo.com/v7/finance/options/\(symbol(ticker))", crumbed:true),
               let root = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               let result = ((root["optionChain"] as? [String:Any])?["result"] as? [[String:Any]])?.first,
               let dates = (result["expirationDates"] as? [NSNumber])?.map({ Date(timeIntervalSince1970:$0.doubleValue) }) else { return nil }
-        let window = dates.filter { $0.timeIntervalSinceNow > 21 * 86400 && $0.timeIntervalSinceNow < 70 * 86400 }
-        guard let pick = window.first(where: { earnings == nil || $0 > earnings! }) ?? window.first else { return nil }
+        guard let pick = TradingMath.expiration(dates) else { return nil }
         guard let picked = await Session.shared.data("https://query2.finance.yahoo.com/v7/finance/options/\(symbol(ticker))?date=\(Int(pick.timeIntervalSince1970))", crumbed:true),
               let r = try? JSONSerialization.jsonObject(with:picked) as? [String:Any],
               let options = ((((r["optionChain"] as? [String:Any])?["result"] as? [[String:Any]])?.first)?["options"] as? [[String:Any]])?.first else { return nil }

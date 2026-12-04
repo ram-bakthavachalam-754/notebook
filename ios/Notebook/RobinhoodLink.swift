@@ -219,13 +219,12 @@ import NotebookCore
     }
     private static let fractional: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 
-    /// One expiration's calls and puts, three to ten weeks out (after earnings
-    /// when possible), within 25% of the price, with live quotes.
-    func optionChain(_ ticker: String, price: Double, after earnings: Date?) async -> (calls: [YahooFinance.OptionContract], puts: [YahooFinance.OptionContract])? {
+    /// One expiration's calls and puts, five to twelve weeks out (see
+    /// TradingMath.expiration), within 25% of the price, with live quotes.
+    func optionChain(_ ticker: String, price: Double) async -> (calls: [YahooFinance.OptionContract], puts: [YahooFinance.OptionContract])? {
         guard connected, price > 0, let chains = try? await call("get_option_chains", ["underlying_symbol":ticker]) else { return nil }
         let dates = Self.objects(chains).flatMap { $0["expiration_dates"] as? [String] ?? [] }.compactMap { TradingModel.day.date(from:$0) }
-        let window = Set(dates).sorted().filter { $0.timeIntervalSinceNow > 21 * 86400 && $0.timeIntervalSinceNow < 70 * 86400 }
-        guard let pick = window.first(where: { earnings == nil || $0 > earnings! }) ?? window.first else { return nil }
+        guard let pick = TradingMath.expiration(Array(Set(dates))) else { return nil }
         let expiration = TradingModel.day.string(from:pick)
         // Every active contract for that date, page by page.
         var instruments: [[String:Any]] = [], cursor: String?
@@ -407,7 +406,7 @@ import NotebookCore
         }
         let stocks = await stockQuotes(["AAPL"]), bars = await candles(["AAPL"])
         var reads: [String:Any] = ["AAPL price":stocks["AAPL"]?.price ?? 0, "AAPL daily candles":bars["AAPL"]?.count ?? 0, "last candle close":bars["AAPL"]?.last?.close ?? 0]
-        if let chain = await optionChain("AAPL", price:stocks["AAPL"]?.price ?? 0, after:nil) {
+        if let chain = await optionChain("AAPL", price:stocks["AAPL"]?.price ?? 0) {
             reads["AAPL calls"] = chain.calls.count; reads["AAPL puts"] = chain.puts.count
             reads["sample call"] = chain.calls.first.map { "\($0.symbol) bid \($0.bid) ask \($0.ask) oi \($0.openInterest) iv \($0.iv)" } ?? ""
         }

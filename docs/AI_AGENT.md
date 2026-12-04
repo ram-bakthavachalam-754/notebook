@@ -81,7 +81,8 @@ natively against Trading's own model, so the numbers match the screen:
 - `trading_overview`: settings and risk rules, the Trading watchlist, the
   budget, cash and what's free, open risk against the total risk limit, profit
   on sold and open trades, alert counts, the last research run with its notes,
-  the schedule, and whether Robinhood is connected.
+  the schedule, whether Robinhood is connected, the scorecard (how alerts and
+  passed setups did, in R) and the last Test the Rules results.
 - `trading_alerts`: alerts by status (buy, holding, sold, skipped, missed,
   open) with the full plan, the trade you logged, and the current value and
   profit, priced the way Trading prices them.
