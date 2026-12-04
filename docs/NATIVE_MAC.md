@@ -16,6 +16,7 @@ notes, journal, finance records, chats and documents open as they are.
 | Links (⌘7) | Saved web links in collections. Paste or drop a link and Notebook adds the page's title; add a note and tags; move between collections. The agent can search and save links too. Each link shows its site's own icon: Notebook asks the site for it once, the same guarded way it reads the page's title (public addresses only, no cookies), and keeps it on this Mac. It doesn't ask for links someone else shared with you, or on a child's Mac; those show a letter. A stock's page shows the company site's icon the same way. |
 | Documents (⌘8) | Add files (⇧⌘O or drop), recognized text, preview, notes and tags. |
 | Agent (⌘9) | Conversations, attachments (Attach or drop files), Allow edits, provider and key settings. |
+| Sync status | In the toolbar on Home and every section: an iCloud symbol and when this Mac last synced ("Synced 2 min ago"), or "Syncing…", "3 to upload", "Sync problem" (in red) or "This Mac only". Click it for the last sync time, the changes waiting to upload, any error, and Sync Now. Notebook syncs every 20 seconds while open and unlocked. |
 | Settings (⌘,) | Lock with Touch ID or your Mac password, idle time, iCloud status and Connect iPhone. ⌘L locks. Family: your children's apps and rules (see [KID_MODE.md](KID_MODE.md)). Trading: budget, risk rules, alerts and the Robinhood connection. |
 
 Opening a note never rewrites it: the editor keeps every bit of the stored

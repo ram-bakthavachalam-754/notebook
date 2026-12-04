@@ -50,6 +50,12 @@ struct NotebookItem: Identifiable {
     @Published var syncMessage = "Saved on this device"
     @Published var connected = false
     @Published var syncing = false
+    /// When this device last finished a sync with iCloud.
+    @Published private(set) var lastSynced: Date?
+    /// Changes saved here and not yet uploaded.
+    @Published private(set) var syncPending = 0
+    /// The last sync failed or is waiting to retry; `syncMessage` says why.
+    @Published private(set) var syncFailed = false
     @Published var unlocked = false
     @Published var lockEnabled = UserDefaults.standard.bool(forKey:"notebook-lock")
     let store: RecordStore
@@ -182,12 +188,22 @@ struct NotebookItem: Identifiable {
             let status = try await cloud.status()
             connected = status["linked"] as? Bool ?? false
             if connected { syncMessage = "Syncing…"; try await cloud.sync() }
-            let current = try await cloud.status()
-            syncMessage = current["message"] as? String ?? "Saved on this device"
+            showStatus(try await cloud.status())
             reload()
-        } catch { syncMessage = error.localizedDescription }
+        } catch {
+            syncMessage = error.localizedDescription; syncFailed = true
+            if let current = try? await cloud.status() { lastSynced = Self.syncDate(current); syncPending = current["pending"] as? Int ?? syncPending }
+        }
         await sharing.syncNow()
     }
+    private func showStatus(_ status: [String:Any]) {
+        let message = status["message"] as? String ?? "Saved on this device"
+        syncMessage = message
+        syncPending = status["pending"] as? Int ?? 0
+        lastSynced = Self.syncDate(status)
+        syncFailed = !["Up to date", "Changes waiting to sync", "Saved on this device", "iCloud setup required"].contains(message)
+    }
+    private static func syncDate(_ status: [String:Any]) -> Date? { (status["lastSynced"] as? String).flatMap(ISO8601DateFormatter().date) }
     func startPolling() {
         guard pollingTask == nil else { return }
         pollingTask = Task { [weak self] in

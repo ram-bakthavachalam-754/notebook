@@ -191,7 +191,7 @@ struct MacRoot: View {
                 detail.navigationTitle(name(section))
             }
         } else {
-            NavigationStack { MacHome(model:model, finance:finance, sections:visible, actions:homeActions) }
+            NavigationStack { MacHome(model:model, finance:finance, sections:visible, actions:homeActions).toolbar { ToolbarItem(placement:.navigation) { SyncStatusButton(model:model) } } }
         }
     }
     @ToolbarContentBuilder private func sectionNavigation(_ current: MacSection) -> some ToolbarContent {
@@ -211,6 +211,7 @@ struct MacRoot: View {
             } label: { Label(name(current), systemImage:current.icon) }
             .help("Go to another section")
         }
+        ToolbarItem(placement:.navigation) { SyncStatusButton(model:model) }
     }
     private func name(_ item: MacSection) -> String { kid && item == .agent ? "Ask" : item.title }
     private var homeActions: HomeActions {

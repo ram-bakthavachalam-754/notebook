@@ -131,3 +131,58 @@ struct MacSyncSettings: View {
         return NSImage(cgImage:image, size:NSSize(width:output.extent.width, height:output.extent.height))
     }
 }
+
+/// Sync at a glance, in the toolbar: an iCloud symbol and when this Mac last
+/// synced. Click for what's waiting to upload, any problem, and Sync Now.
+struct SyncStatusButton: View {
+    @ObservedObject var model: NotebookModel
+    @State private var showing = false
+    @State private var provisioned = true
+    var body: some View {
+        TimelineView(.periodic(from:.now, by:30)) { context in
+            Button { showing.toggle() } label: {
+                HStack(spacing:5) {
+                    Image(systemName:symbol).foregroundStyle(model.syncFailed ? .red : .secondary)
+                        .symbolEffect(.pulse, isActive:model.syncing)
+                    Text(short(now:context.date)).font(.caption).foregroundStyle(model.syncFailed ? .red : .secondary).monospacedDigit()
+                }
+            }
+            .help("iCloud sync: " + model.syncMessage)
+        }
+        .popover(isPresented:$showing, arrowEdge:.bottom) { details.padding(14).frame(width:280) }
+        .task { provisioned = CloudSync.provisioned(container:await model.cloud.containerID) }
+    }
+    private var symbol: String {
+        if !provisioned || !model.connected { return "icloud.slash" }
+        if model.syncFailed { return "exclamationmark.icloud" }
+        if model.syncing { return "arrow.triangle.2.circlepath.icloud" }
+        return model.syncPending > 0 ? "icloud.and.arrow.up" : "checkmark.icloud"
+    }
+    private func short(now: Date) -> String {
+        if !provisioned || !model.connected { return "This Mac only" }
+        if model.syncFailed { return "Sync problem" }
+        if model.syncing { return "Syncing…" }
+        if model.syncPending > 0 { return "\(model.syncPending) to upload" }
+        return model.lastSynced.map { "Synced " + ago($0, now:now) } ?? "Not synced yet"
+    }
+    private func ago(_ date: Date, now: Date) -> String {
+        now.timeIntervalSince(date) < 60 ? "just now" : date.formatted(.relative(presentation:.named, unitsStyle:.abbreviated))
+    }
+    private var details: some View {
+        VStack(alignment:.leading, spacing:8) {
+            Text("iCloud Sync").font(.headline)
+            Text(!provisioned ? "This build isn't signed for iCloud, so the notebook stays on this Mac." : !model.connected ? "Not connected. Pair this Mac in Settings → iCloud." : model.syncMessage)
+                .font(.callout).foregroundStyle(model.syncFailed ? .red : .primary).fixedSize(horizontal:false, vertical:true)
+            if provisioned && model.connected {
+                Grid(alignment:.leading, horizontalSpacing:12, verticalSpacing:4) {
+                    GridRow { Text("Last synced").foregroundStyle(.secondary); Text(model.lastSynced.map { $0.formatted(date:.abbreviated, time:.standard) } ?? "Not yet") }
+                    GridRow { Text("To upload").foregroundStyle(.secondary); Text(model.syncPending == 0 ? "Nothing" : "\(model.syncPending) change\(model.syncPending == 1 ? "" : "s")") }
+                }
+                .font(.callout)
+                Text("Notebook checks iCloud every 20 seconds while it's open and unlocked. Changes from another device usually arrive within a minute.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false, vertical:true)
+                Button { Task { await model.sync() } } label: { Label("Sync Now", systemImage:"arrow.triangle.2.circlepath") }.disabled(model.syncing)
+            }
+        }
+    }
+}
