@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 import UserNotifications
 import NotebookCore
 import CloudKit
@@ -65,6 +67,9 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
                 Divider()
                 Toggle("Hide Amounts", isOn:Binding(get:{ AmountPrivacy.shared.hidden }, set:{ AmountPrivacy.shared.hidden = $0 })).keyboardShortcut("h", modifiers:[.command, .shift])
                 Divider()
+            }
+            CommandGroup(after:.importExport) {
+                Button("Export Notebook…") { if let model { exportNotebook(model) } }.disabled(model?.unlocked != true)
             }
             CommandGroup(after:.appSettings) {
                 Button("Lock Notebook") { NotificationCenter.default.post(name:.notebookLockNow, object:nil) }.keyboardShortcut("l").disabled(model?.lockEnabled != true)
@@ -381,5 +386,19 @@ struct MacRoot: View {
         let now = ISO8601DateFormatter().string(from:Date())
         let item = NotebookItem(raw:["id":UUID().uuidString.lowercased(), "title":template?.name ?? "", "content":template?.html ?? "", "tags":noteTag.map { [$0] } ?? [String](), "pinned":false, "createdAt":now, "modifiedAt":now])
         section = .notes; newNote = item; selectedNote = item.id
+    }
+}
+
+/// Saves everything in the notebook as a readable JSON file, as a copy you
+/// keep yourself. It isn't encrypted.
+@MainActor func exportNotebook(_ model: NotebookModel) {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.json]
+    panel.nameFieldStringValue = "Notebook \(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).json"
+    panel.message = "Saves every note, journal entry, finance record and setting as a readable file. It isn't encrypted, so keep it somewhere safe."
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do { try model.exportJSON().write(to:url, options:.atomic) }
+    catch {
+        let alert = NSAlert(); alert.messageText = "Could not export the notebook"; alert.informativeText = error.localizedDescription; alert.runModal()
     }
 }

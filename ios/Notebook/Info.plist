@@ -21,5 +21,6 @@
 <key>NotebookCloudEnabled</key><string>$(NOTEBOOK_CLOUD_ENABLED)</string>
 <key>CKSharingSupported</key><true/>
 <key>NotebookCloudContainer</key><string>$(NOTEBOOK_CLOUD_CONTAINER)</string>
+<key>NotebookKeychainGroup</key><string>$(DEVELOPMENT_TEAM).notebook.keys</string>
 <key>NotebookAppGroup</key><string>$(NOTEBOOK_APP_GROUP)</string>
 </dict></plist>

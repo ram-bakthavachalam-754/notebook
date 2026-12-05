@@ -78,9 +78,11 @@ public actor CloudSync: CKSyncEngineDelegate {
     }
     public func status() throws -> [String:Any] {
         let configured = Self.provisioned(container:containerID)
-        let linked = try store.metadata("notebook") != nil
+        let notebook = try store.metadata("notebook")
+        let linked = notebook != nil
         let pending = try store.pendingCount()
-        return ["available":configured,"linked":linked,"pending":pending,"syncing":active,
+        let keyMissing = try notebook.map { try NotebookKeychain.read("notebook:" + $0) == nil } ?? false
+        return ["available":configured,"linked":linked,"pending":pending,"syncing":active,"keyMissing":keyMissing,
                 "retryAfterSeconds":try retryGate.remaining(),
                 "message":try retryGate.message() ?? store.metadata("sync-error") ?? (!configured ? "iCloud setup required" : !linked ? "Saved on this device" : pending > 0 ? "Changes waiting to sync" : "Up to date"),
                 "lastSynced":try store.metadata("last-sync") ?? ""]
@@ -90,7 +92,7 @@ public actor CloudSync: CKSyncEngineDelegate {
         guard !halted else { throw NotebookError.message(try store.metadata("sync-error") ?? "Sync is paused. Restart Notebook to retry.") }
         guard let notebook = try store.metadata("notebook") else { return }
         try await checkAccount()
-        guard let key = try NotebookKeychain.read("notebook:" + notebook), key.count == 32 else { throw NotebookError.message("This device's sync key is missing. Pair again with an authorized device.") }
+        guard let key = try NotebookKeychain.read("notebook:" + notebook), key.count == 32 else { throw NotebookError.message("This device can't find its notebook key, here or in iCloud Keychain. Pair with another device, or start a new iCloud notebook in iCloud settings.") }
         self.notebook = notebook; self.key = key
         if engine == nil {
             let state = try store.metadata("cloud-state").map { try JSONDecoder().decode(CKSyncEngine.State.Serialization.self,from:Data($0.utf8)) }
@@ -100,6 +102,69 @@ public actor CloudSync: CKSyncEngineDelegate {
             if state == nil { engine!.state.add(pendingDatabaseChanges:[.saveZone(CKRecordZone(zoneID:zoneID))]) }
         }
         queuePending()
+    }
+    /// What a device with no notebook yet should do, given the notebook zones in
+    /// this Apple Account's iCloud and which of them it has keys for.
+    public enum Setup: Equatable { case join(String), create, wait(String) }
+    public static func setupChoice(zones: [String], keyed: Set<String>) -> Setup {
+        let notebooks = zones.filter { $0.hasPrefix("Notebook-") }.map { String($0.dropFirst("Notebook-".count)) }.filter { UUID(uuidString:$0) != nil }
+        let usable = notebooks.filter(keyed.contains)
+        if usable.count == 1 { return .join(usable[0]) }
+        if usable.count > 1 { return .wait("Your iCloud has more than one notebook. Pair with the device whose notebook you want to use.") }
+        if notebooks.isEmpty { return .create }
+        return .wait("Your notebook is in iCloud, but its key hasn't arrived through iCloud Keychain yet. Make sure iCloud Keychain is on, or pair with another device.")
+    }
+    private var lastSetupCheck: Date?
+    private var lastSetupReason: String?
+    /// A device with no notebook: join the one this Apple Account already keeps
+    /// in iCloud once its key arrives through iCloud Keychain, or start one if
+    /// there's none, so even a single device has an encrypted copy in iCloud.
+    /// Returns why it's waiting, or nil once linked.
+    public func setUp() async throws -> String? {
+        guard try store.metadata("notebook") == nil else { return nil }
+        // Waiting for a key is checked every couple of minutes, not on every sync.
+        if let last = lastSetupCheck, let reason = lastSetupReason, Date().timeIntervalSince(last) < 120 { return reason }
+        lastSetupCheck = Date(); lastSetupReason = nil
+        let accountID = try await account()
+        let zones = try await cloudRequest { try await cloud().allRecordZones() }.map(\.zoneID.zoneName)
+        var keyed: Set<String> = []
+        for zone in zones where zone.hasPrefix("Notebook-") {
+            let id = String(zone.dropFirst("Notebook-".count))
+            if try NotebookKeychain.read("notebook:" + id)?.count == 32 { keyed.insert(id) }
+        }
+        switch Self.setupChoice(zones:zones, keyed:keyed) {
+        case .wait(let reason): lastSetupReason = reason; return reason
+        case .join(let id): try link(id, key:try NotebookKeychain.read("notebook:" + id)!, account:accountID)
+        case .create: try link(UUID().uuidString.lowercased(), key:SyncCrypto.randomKey(), account:accountID)
+        }
+        try await start()
+        return nil
+    }
+    private func link(_ id: String, key: Data, account: String) throws {
+        guard try store.metadata("notebook") == nil else { return }
+        try NotebookKeychain.write(key, account:"notebook:" + id)
+        try store.setMetadata("cloud-account", account)
+        try store.setMetadata("notebook", id)
+    }
+    /// When the notebook's key can't be found (a device restored from a backup,
+    /// iCloud Keychain off) and no device can pair: start a new iCloud notebook
+    /// holding everything on this device. The old iCloud copy is left as it is.
+    public func startNewNotebook() async throws {
+        let accountID = try await account()
+        if let current = try store.metadata("notebook"), try NotebookKeychain.read("notebook:" + current) != nil {
+            throw NotebookError.message("This device can still read its iCloud notebook, so there's nothing to recover.")
+        }
+        let id = UUID().uuidString.lowercased()
+        try NotebookKeychain.write(SyncCrypto.randomKey(), account:"notebook:" + id)
+        try store.transaction {
+            try store.setMetadata("cloud-account", accountID)
+            try store.setMetadata("notebook", id)
+            try store.setMetadata("cloud-state", nil)
+            try store.setMetadata("sync-error", nil)
+            try store.markAllPending()
+        }
+        engine = nil; halted = false; notebook = nil; key = nil; lastSetupCheck = nil; lastSetupReason = nil
+        try await start()
     }
     private var zoneID: CKRecordZone.ID { CKRecordZone.ID(zoneName:"Notebook-" + (notebook ?? "unpaired")) }
     private func queuePending() {

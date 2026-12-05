@@ -17,6 +17,7 @@ struct MacSyncSettings: View {
     @State private var joinCode = ""
     @State private var joinConfirmation: String?
     @State private var joining: Task<Void,Never>?
+    @State private var confirmingNew = false
     var body: some View {
         Form {
             Section {
@@ -48,6 +49,20 @@ struct MacSyncSettings: View {
                         Button("Show Pairing Code") { begin() }.disabled(joining != nil)
                     }
                     if let problem { Text(problem).font(.caption).foregroundStyle(.red) }
+                }
+                if model.keyMissing || model.setupWaiting != nil {
+                    Section("Can't Reach Your Notebook") {
+                        Text(model.keyMissing
+                             ? "This Mac is linked to an iCloud notebook, but its key isn't on this Mac or in iCloud Keychain, so the iCloud copy can't be read. If another device still uses Notebook, pair with it. If not, start a new iCloud notebook from the notes on this Mac."
+                             : "If another device uses Notebook, pair with it or turn on iCloud Keychain on both. If no device has your notebook any more, start a new iCloud notebook from the notes on this Mac.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button("Start a New iCloud Notebook…") { confirmingNew = true }.disabled(model.syncing)
+                    }
+                    .confirmationDialog("Start a new iCloud notebook?", isPresented:$confirmingNew) {
+                        Button("Start New Notebook") { Task { await model.startNewNotebook() } }
+                    } message: {
+                        Text("Everything on this Mac is uploaded to a new notebook in iCloud. The old iCloud copy isn't changed or deleted. Other devices on the old notebook will need to pair with this Mac again.")
+                    }
                 }
                 if !model.connected || joining != nil {
                     Section("Join Another Mac") {

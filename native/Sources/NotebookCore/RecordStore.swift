@@ -177,6 +177,24 @@ public final class RecordStore: @unchecked Sendable {
     public func receive(_ revisions: [Revision]) throws {
         try transaction { for revision in revisions { try insert(revision, uploaded:true) } }
     }
+    /// Queue every revision for upload again, for a new iCloud notebook.
+    public func markAllPending() throws { try execute("UPDATE revisions SET uploaded=0") }
+    /// Everything in the notebook as readable JSON: each kind's current records
+    /// and the app's saved values. Sync bookkeeping is left out.
+    public func exportJSON() throws -> Data {
+        var records: [String:Any] = [:]
+        for kind in Self.knownKinds.sorted() {
+            let rows = try self.records(kind).map { $0.filter { !$0.key.hasPrefix("_sync") } }
+            if !rows.isEmpty { records[kind] = rows }
+        }
+        var values: [String:Any] = [:]
+        for row in try query("SELECT key, value FROM meta WHERE key LIKE 'kv:%'") {
+            guard let key = row[0], let value = row[1] else { continue }
+            values[String(key.dropFirst(3))] = (try? jsonObject(value)) ?? value
+        }
+        let export: [String:Any] = ["format":"notebook-export", "version":1, "exportedAt":ISO8601DateFormatter().string(from:Date()), "records":records, "values":values]
+        return try JSONSerialization.data(withJSONObject:export, options:[.prettyPrinted, .sortedKeys])
+    }
     public func markUploaded(_ ids: [String]) throws { for id in ids { try execute("UPDATE revisions SET uploaded=1 WHERE id=?", [id]) } }
     public func records(_ kind: String, entity: String? = nil) throws -> [[String:Any]] {
         let grouped = Dictionary(grouping: try currentRevisions(kind:kind,entity:entity), by: \.entity)

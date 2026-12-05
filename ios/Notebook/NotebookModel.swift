@@ -49,6 +49,12 @@ struct NotebookItem: Identifiable {
     @Published var error: String?
     @Published var syncMessage = "Saved on this device"
     @Published var connected = false
+    /// The notebook's key is on neither this device nor iCloud Keychain.
+    @Published var keyMissing = false
+    /// Why a device with no notebook hasn't joined or started one yet.
+    @Published var setupWaiting: String?
+    /// Test and backup copies (NOTEBOOK_DATA_ROOT) never join or start an iCloud notebook on their own.
+    private let automaticSetup = ProcessInfo.processInfo.environment["NOTEBOOK_DATA_ROOT"]?.isEmpty ?? true
     @Published var syncing = false
     /// When this device last finished a sync with iCloud.
     @Published private(set) var lastSynced: Date?
@@ -185,10 +191,20 @@ struct NotebookItem: Identifiable {
         syncing = true; defer { syncing = false }
         await agent.fetchFamilyPolicy(container:await cloud.containerID)
         do {
-            let status = try await cloud.status()
+            var status = try await cloud.status()
+            var waiting: String?
+            if automaticSetup, status["linked"] as? Bool != true {
+                // Join this Apple Account's notebook, or start one: one device is enough for a copy in iCloud.
+                waiting = try await cloud.setUp()
+                status = try await cloud.status()
+            }
+            setupWaiting = waiting
             connected = status["linked"] as? Bool ?? false
-            if connected { syncMessage = "Syncing…"; try await cloud.sync() }
+            keyMissing = status["keyMissing"] as? Bool ?? false
+            if connected && !keyMissing { syncMessage = "Syncing…"; try await cloud.sync() }
             showStatus(try await cloud.status())
+            if let waiting { syncMessage = waiting; syncFailed = true }
+            if keyMissing { syncMessage = "This device can't find the notebook's key, here or in iCloud Keychain. Pair with another device, or start a new iCloud notebook in Settings."; syncFailed = true }
             reload()
         } catch {
             syncMessage = error.localizedDescription; syncFailed = true
@@ -204,6 +220,13 @@ struct NotebookItem: Identifiable {
         syncFailed = !["Up to date", "Changes waiting to sync", "Saved on this device", "iCloud setup required"].contains(message)
     }
     private static func syncDate(_ status: [String:Any]) -> Date? { (status["lastSynced"] as? String).flatMap(ISO8601DateFormatter().date) }
+    /// See `CloudSync.startNewNotebook`.
+    func startNewNotebook() async {
+        do { try await cloud.startNewNotebook(); keyMissing = false; setupWaiting = nil; await sync() }
+        catch { syncMessage = error.localizedDescription; syncFailed = true }
+    }
+    /// Everything in the notebook, as readable JSON.
+    func exportJSON() throws -> Data { try store.exportJSON() }
     func startPolling() {
         guard pollingTask == nil else { return }
         pollingTask = Task { [weak self] in

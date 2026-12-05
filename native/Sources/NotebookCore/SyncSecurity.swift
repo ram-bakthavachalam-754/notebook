@@ -22,25 +22,73 @@ public enum SyncCrypto {
         return String(format:"%06u",value)
     }
 }
+/// Notebook and share keys. Each is kept twice: in iCloud Keychain, so a new
+/// device on the same Apple Account (say, after a Mac is lost) can read the
+/// notebook, and on this device alone, so the device keeps working if iCloud
+/// Keychain is off or the synced copy goes missing. Neither copy is removed
+/// unless the key itself is being removed.
 public enum NotebookKeychain {
     private static let service = "com.ram.notebook.sync.v1"
-    public static func read(_ account: String) throws -> Data? {
-        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+    /// The access group shared by the iPhone and Mac apps (TEAMID.notebook.keys),
+    /// from the app's Info.plist. Builds without one (unsigned, tests) keep keys
+    /// on this device only.
+    static let sharedGroup: String? = {
+        guard let group = Bundle.main.object(forInfoDictionaryKey:"NotebookKeychainGroup") as? String,
+              !group.hasPrefix("."), !group.contains("$(") else { return nil }
+        return group
+    }()
+    private static func query(_ account: String, synced: Bool) -> [String:Any]? {
+        var query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account]
+        guard synced else { return query } // Exactly what earlier builds wrote.
+        guard let sharedGroup else { return nil }
+        query[kSecAttrSynchronizable as String] = kCFBooleanTrue
+        query[kSecAttrAccessGroup as String] = sharedGroup
+        query[kSecUseDataProtectionKeychain as String] = true
+        return query
+    }
+    /// Missing, or a build without the keychain group's entitlement.
+    private static func absent(_ status: OSStatus) -> Bool { status == errSecItemNotFound || status == errSecMissingEntitlement || status == errSecNoSuchKeychain }
+    private static func find(_ account: String, synced: Bool) throws -> Data? {
+        guard var query = query(account, synced:synced) else { return nil }
+        query[kSecReturnData as String] = true; query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary,&item)
-        if status == errSecItemNotFound { return nil }
+        if absent(status) { return nil }
         guard status == errSecSuccess else { throw NotebookError.message("Unlock this device to access the Notebook key (Keychain \(status)).") }
         return item as? Data
     }
-    public static func write(_ data: Data, account: String) throws {
-        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account]
-        let attrs: [String:Any] = [kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+    @discardableResult private static func store(_ data: Data, account: String, synced: Bool) -> OSStatus {
+        guard let query = query(account, synced:synced) else { return errSecMissingEntitlement }
+        let attrs: [String:Any] = [kSecValueData as String:data,kSecAttrAccessible as String:synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         var status = SecItemUpdate(query as CFDictionary,attrs as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(query.merging(attrs) { _,new in new } as CFDictionary,nil) }
+        return status
+    }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var confirmed: Set<String> = []
+    public static func read(_ account: String) throws -> Data? {
+        if let local = try find(account, synced:false) {
+            // Keys saved before iCloud Keychain was used get their synced copy here.
+            lock.lock(); let known = confirmed.contains(account); lock.unlock()
+            if !known, sharedGroup != nil {
+                if try find(account, synced:true) == nil { store(local, account:account, synced:true) }
+                lock.lock(); confirmed.insert(account); lock.unlock()
+            }
+            return local
+        }
+        // A new device: the key arrives through iCloud Keychain. Keep a copy here too.
+        guard let synced = try find(account, synced:true) else { return nil }
+        store(synced, account:account, synced:false)
+        return synced
+    }
+    public static func write(_ data: Data, account: String) throws {
+        let status = store(data, account:account, synced:false)
         guard status == errSecSuccess else { throw NotebookError.message("Could not save the Notebook key (Keychain \(status)).") }
+        if sharedGroup != nil { store(data, account:account, synced:true) }
     }
     public static func remove(_ account: String) {
-        SecItemDelete([kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account] as CFDictionary)
+        for synced in [false, true] { if let query = query(account, synced:synced) { SecItemDelete(query as CFDictionary) } }
+        lock.lock(); confirmed.remove(account); lock.unlock()
     }
 }
 public struct PairingInvitation: Codable, Sendable {

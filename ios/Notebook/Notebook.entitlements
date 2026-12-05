@@ -4,4 +4,5 @@
 <key>com.apple.developer.icloud-container-identifiers</key><array><string>$(NOTEBOOK_CLOUD_CONTAINER)</string></array>
 <key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
 <key>aps-environment</key><string>development</string>
+<key>keychain-access-groups</key><array><string>$(DEVELOPMENT_TEAM).notebook.keys</string></array>
 </dict></plist>

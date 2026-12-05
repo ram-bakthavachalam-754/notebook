@@ -3,4 +3,5 @@
 <plist version="1.0"><dict>
 <key>CKSharingSupported</key><true/>
 <key>NotebookCloudContainer</key><string>$(NOTEBOOK_CLOUD_CONTAINER)</string>
+<key>NotebookKeychainGroup</key><string>$(DEVELOPMENT_TEAM).notebook.keys</string>
 </dict></plist>

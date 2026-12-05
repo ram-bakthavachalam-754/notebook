@@ -82,6 +82,27 @@ tracking; no query indexes are needed. Register iOS remote notifications and
 allow its `remote-notification` background mode. CloudKit's engine manages its
 record-change subscription.
 
+## Setting up without pairing
+
+A signed build sets itself up on its own. A device with no notebook looks in
+the Apple Account's iCloud:
+
+- **No notebook there:** it starts one and uploads everything on the device,
+  so even someone with a single Mac has an encrypted copy in iCloud.
+- **One notebook whose key is in iCloud Keychain:** it joins it, adding its own
+  notes. This is how a replacement for a lost Mac gets everything back: sign in
+  to the same Apple Account with iCloud Keychain on, install Notebook, wait.
+- **A notebook it has no key for, or more than one:** it waits and never
+  guesses. Pairing (below) still works, and iCloud settings offer **Start a New
+  iCloud Notebook** when no device has the old one any more.
+
+Test and backup copies (`NOTEBOOK_DATA_ROOT`) never set themselves up.
+
+The iPhone and Mac apps share the keys through the keychain access group
+`TEAMID.notebook.keys` (the `keychain-access-groups` entitlement and the
+`NotebookKeychainGroup` Info.plist key, both from `DEVELOPMENT_TEAM`). Builds
+without it keep keys on the device only, as before.
+
 ## Pair and validate on real devices
 
 Open **iCloud** (or **Connect iPhone**) on an unlocked Mac, then choose
@@ -183,13 +204,22 @@ The QR carries a random invitation secret and ephemeral public key. A phone
 submits an encrypted request containing its own ephemeral public key. After Mac
 approval, ECDH/HKDF derives a key specific to that phone; the approval contains the
 notebook key encrypted for it. Expiration, explicit approval, and the matching
-confirmation code protect the pairing flow. Notebook keys are stored in each
-device's non-synchronizing Keychain, not in renderer storage or CloudKit.
+confirmation code protect the pairing flow.
 
-Keep at least one authorized device available. This version does not yet provide
-an offline recovery-key export or device revocation/key rotation. Losing all
-Keychain copies means the encrypted cloud history cannot be decrypted, though
-surviving local databases/exports can still be recovered independently.
+Each notebook key is kept twice: in iCloud Keychain (synchronizable, so a new
+device on the same Apple Account can decrypt the notebook) and in the device's
+own non-synchronizing Keychain (so the device keeps working if iCloud Keychain
+is off). Keys saved by earlier builds get their iCloud Keychain copy the first
+time they're read; the device's copy is never removed. iCloud Keychain is
+end-to-end encrypted, so Apple can't read the key, but anyone who can get into
+the Apple Account and its iCloud Keychain can read the notebook. Keys are never
+in CloudKit.
+
+If every copy of the key is lost (iCloud Keychain off and no device left), the
+cloud history can't be decrypted. A surviving local database, a Time Machine
+restore of it, or a **File → Export Notebook…** JSON file still has the notes,
+and **Start a New iCloud Notebook** uploads them to a new notebook. There's no
+device revocation or key rotation yet.
 
 Mac password/Touch ID and iPhone Face ID/device passcode are local app locks;
 password hashes are never synced. The Mac SQLite database and Markdown exports
