@@ -4,7 +4,7 @@ import PhotosUI
 /// One app in the tab bar, with its color on Home.
 struct NotebookTab: Identifiable {
     let id: String; let title: String; let icon: String
-    var tint: Color { ["notes":Color.orange, "journal":.pink, "finance":.green, "news":.red, "links":.blue, "documents":.indigo, "agent":.purple, "money":.green][id] ?? .accentColor }
+    var tint: Color { ["notes":Color.orange, "journal":.pink, "finance":.green, "news":.red, "links":.blue, "documents":.indigo, "agent":.purple, "money":.green, "focus":.focusTint][id] ?? .accentColor }
 }
 
 private struct NotebookHostedKey: EnvironmentKey { static let defaultValue = false }
@@ -55,6 +55,7 @@ struct NotebookRoot: View {
         var list: [NotebookTab] = []
         if shows("notes") { list.append(.init(id:"notes",title:"Notes",icon:"note.text")) }
         if shows("journal") { list.append(.init(id:"journal",title:"Journal",icon:"book.closed")) }
+        if shows("focus") { list.append(.init(id:"focus",title:"Focus",icon:"timer")) }
         if !kid { list.append(.init(id:"finance",title:"Finance",icon:"chart.line.uptrend.xyaxis")) }
         if !kid { list.append(.init(id:"news",title:"News",icon:"newspaper")) }
         if shows("links") { list.append(.init(id:"links",title:"Links",icon:"link")) }
@@ -105,6 +106,7 @@ struct NotebookRoot: View {
         case "links": NotebookLinks(notebook:model)
         case "agent": if model.agent.kidMode { NotebookStack { KidAsk(agent:model.agent,documents:model.documents) } } else { NotebookAgent(notebook:model) }
         case "documents": NotebookDocuments(notebook:model)
+        case "focus": NotebookFocus(notebook:model)
         case "money": NotebookStack { KidMoney(money:model.money,allowance:KidApps.allowance(model.agent.policy)) }
         default: EmptyView()
         }

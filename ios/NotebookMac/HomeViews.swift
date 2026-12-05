@@ -11,6 +11,7 @@ struct HomeActions {
     var story: (String) -> Void
     var trade: (String) -> Void
     var thread: (String) -> Void
+    var focus: () -> Void
     var newEntry: () -> Void
 }
 
@@ -60,6 +61,7 @@ struct MacHome: View {
         case .documents: DocumentsTile(documents:model.documents, actions:actions)
         case .agent: AgentTile(agent:model.agent, actions:actions)
         case .money: MoneyTile(money:model.money, actions:actions)
+        case .focus: FocusTile(focus:model.focus, actions:actions)
         }
     }
     /// A question typed here starts a new conversation. It can read the
@@ -309,6 +311,34 @@ private struct MoneyTile: View {
             if money.goals.isEmpty { HomeEmpty(text:"Add something to save for.") }
             ForEach(money.goals.prefix(4)) { goal in
                 HomeRow(title:goal.name, detail:"\(goal.saved.formatted(.currency(code:"USD"))) of \(goal.target.formatted(.currency(code:"USD")))", tint:goal.done ? .green : .secondary) { actions.open(.money) }
+            }
+        }
+    }
+}
+
+/// Focus on Home: the running timer, or today's total and the latest sessions.
+private struct FocusTile: View {
+    @ObservedObject var focus: FocusModel
+    let actions: HomeActions
+    var body: some View {
+        let today = focus.today
+        HomeTile(section:.focus, meta:today.isEmpty ? "" : "\(FocusStats.duration(FocusStats.total(today))) today", open:actions.focus) {
+            if focus.phase != .idle {
+                TimelineView(.periodic(from:.now, by:1)) { context in
+                    HStack(spacing:12) {
+                        FocusRing(progress:focus.progress(at:context.date), tint:focus.phase == .rest ? .restTint : .focusTint, lineWidth:4).frame(width:34, height:34)
+                        VStack(alignment:.leading, spacing:1) {
+                            Text(FocusStats.clock(focus.remaining(at:context.date))).font(.title2.weight(.medium)).monospacedDigit()
+                            Text(focus.phase == .rest ? "Break" : focus.paused ? "Paused · \(focus.task)" : focus.task).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } else if focus.sessions.isEmpty {
+                HomeEmpty(text:"Name a task and start a focus session.")
+            }
+            ForEach(focus.sessions.prefix(focus.phase == .idle ? 4 : 2)) { session in
+                HomeRow(title:session.task, detail:FocusStats.duration(session.focused)) { actions.focus() }
             }
         }
     }

@@ -61,6 +61,7 @@ struct PhoneHome: View {
         case "documents": PhoneDocumentsTile(documents:model.documents, app:app, open:open, push:push)
         case "agent": PhoneAgentTile(agent:model.agent, app:app, open:open)
         case "money": PhoneMoneyTile(money:model.money, app:app, open:open)
+        case "focus": PhoneFocusTile(focus:model.focus, app:app, open:open)
         default: EmptyView()
         }
     }

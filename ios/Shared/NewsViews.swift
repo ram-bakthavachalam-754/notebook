@@ -215,6 +215,8 @@ private struct FlowChips: View {
 /// Lays views out in rows, wrapping when a row is full (topic chips, tags).
 struct FlowLayout: Layout {
     var spacing: CGFloat
+    /// Center each row instead of starting it at the leading edge.
+    var centered = false
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(proposal.width ?? 400, subviews)
         return CGSize(width:proposal.width ?? rows.map(\.width).max() ?? 0, height:rows.reduce(0) { $0 + $1.height } + CGFloat(max(rows.count - 1, 0)) * spacing)
@@ -222,7 +224,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in arrange(bounds.width, subviews) {
-            var x = bounds.minX
+            var x = centered ? bounds.minX + max(0, (bounds.width - row.width) / 2) : bounds.minX
             for index in row.items { let size = subviews[index].sizeThatFits(.unspecified); subviews[index].place(at:CGPoint(x:x, y:y), proposal:ProposedViewSize(size)); x += size.width + spacing }
             y += row.height + spacing
         }

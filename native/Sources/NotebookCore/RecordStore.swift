@@ -150,7 +150,7 @@ public final class RecordStore: @unchecked Sendable {
         }
         return previews
     }
-    public static let knownKinds: Set<String> = ["notes","journal","tags","media","finance","agentThreads","agentMessages","documents","documentData","links","family","money","accountViews","news","trading","explore"]
+    public static let knownKinds: Set<String> = ["notes","journal","tags","media","finance","agentThreads","agentMessages","documents","documentData","links","family","money","accountViews","news","trading","explore","focus"]
     /// Kinds this build doesn't know arrive from newer devices (links, shared
     /// accounts…). Keep them verbatim so sync continues and a later update can
     /// read them; they're never projected into collections or re-uploaded.

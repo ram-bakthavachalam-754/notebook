@@ -43,7 +43,17 @@ import NotebookCore
         }
         _ = try? store.setKey("app_agentThreads", value:["threads":[["id":"demo-t1", "title":"How did my portfolio do this month?", "createdAt":ago(5), "modifiedAt":ago(5)], ["id":"demo-t2", "title":"Plan a weekend in Kyoto", "createdAt":ago(50), "modifiedAt":ago(50)]]])
         _ = try? store.setKey("app_agentMessages", value:["messages":[["id":"demo-m1", "threadID":"demo-t1", "role":"user", "content":"How did my portfolio do this month?", "runID":"r1", "runAt":ago(5), "sequence":0, "createdAt":ago(5)], ["id":"demo-m2", "threadID":"demo-t1", "role":"assistant", "content":"Your portfolio is up **3.8%** this month, led by **NVDA (+11%)** and **MSFT (+5%)**. The Roth IRA lagged slightly because VTI was flat.\n\n- Brokerage: +5.1%\n- Roth IRA: +1.2%\n- 401(k): +2.9%", "runID":"r1", "runAt":ago(5), "sequence":1, "createdAt":ago(5)]]])
-        model.reload(); finance.reload(); model.links.reload(); model.agent.reload()
+        let focusTasks = ["Write the Q4 plan", "Code review", "Read: Working in Public", "Design the Focus app", "Inbox zero"]
+        for day in 0..<12 where day % 5 != 4 {
+            for slot in 0..<(day == 0 ? 3 : 2 + day % 3) {
+                let start = Calendar.current.startOfDay(for:Date().addingTimeInterval(-Double(day) * 86400)).addingTimeInterval(Double(9 + slot * 2) * 3600)
+                guard start < Date() else { continue }
+                let completed = (day + slot) % 4 != 3, minutes = completed ? [25.0, 25, 45, 50][(day + slot) % 4] : 14
+                let session = FocusSession(task:focusTasks[(day * 2 + slot) % focusTasks.count], start:start, end:start.addingTimeInterval(minutes * 60), focused:minutes * 60, planned:max(minutes, 25) * 60, completed:completed)
+                _ = try? store.save(kind:"focus", record:session.record)
+            }
+        }
+        model.reload(); finance.reload(); model.links.reload(); model.agent.reload(); model.focus.reload()
         model.trading.saveSettings(["watchlist":["AAPL", "NVDA", "TSLA", "AMD"]])
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Lease renewal.txt")
         try? "Lease renewal\n\nThe lease for 42 Harbor Street renews on January 1, 2027 for twelve months. Monthly rent rises from $2,850 to $2,960. Notice to vacate must be given 60 days before the end of the term. Pets remain allowed with the existing deposit.".write(to:file, atomically:true, encoding:.utf8)

@@ -107,6 +107,11 @@ struct NotebookItem: Identifiable {
         if let moneyInstance { return moneyInstance }
         let value = MoneyModel(notebook:self); moneyInstance = value; return value
     }
+    private var focusInstance: FocusModel?
+    var focus: FocusModel {
+        if let focusInstance { return focusInstance }
+        let value = FocusModel(notebook:self); focusInstance = value; return value
+    }
     let shareLibrary: ShareLibrary
     private var sharingInstance: SharingModel?
     var sharing: SharingModel {

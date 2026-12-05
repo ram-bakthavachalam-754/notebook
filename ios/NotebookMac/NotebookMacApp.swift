@@ -62,7 +62,9 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
             CommandGroup(before:.sidebar) {
                 Button("Home") { NotificationCenter.default.post(name:.notebookShowSection, object:MacRoot.home) }.keyboardShortcut("0")
                 ForEach(Array(MacSection.visible(model?.agent.policy).enumerated()), id:\.offset) { index, item in
-                    Button(item.title) { NotificationCenter.default.post(name:.notebookShowSection, object:item.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+                    // Nine number keys: ⌘1–⌘9. Any section past them is in the menu without one.
+                    if index < 9 { Button(item.title) { NotificationCenter.default.post(name:.notebookShowSection, object:item.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(index + 1)))) }
+                    else { Button(item.title) { NotificationCenter.default.post(name:.notebookShowSection, object:item.rawValue) } }
                 }
                 Divider()
                 Toggle("Hide Amounts", isOn:Binding(get:{ AmountPrivacy.shared.hidden }, set:{ AmountPrivacy.shared.hidden = $0 })).keyboardShortcut("h", modifiers:[.command, .shift])
@@ -115,7 +117,7 @@ private struct NewsEmptyDetail: View {
 }
 
 enum MacSection: String, CaseIterable, Identifiable {
-    case notes, journal, finance, trading, explore, news, links, documents, agent, money
+    case notes, journal, finance, trading, explore, news, links, documents, agent, money, focus
     var id: Self { self }
     /// The sections a child's policy leaves on; everything but Money for
     /// adults. Finance tracks investments, which kids never get; a child's
@@ -132,8 +134,8 @@ enum MacSection: String, CaseIterable, Identifiable {
             }
         }
     }
-    var title: String { ["notes":"Notes", "journal":"Journal", "finance":"Finance", "trading":"Trading", "explore":"Explore", "news":"News", "links":"Links", "agent":"Agent", "documents":"Documents", "money":"Money"][rawValue]! }
-    var icon: String { ["notes":"note.text", "journal":"book.closed", "finance":"chart.line.uptrend.xyaxis", "trading":"chart.bar.xaxis", "explore":"square.grid.3x3.fill", "news":"newspaper", "links":"link", "agent":"sparkles", "documents":"doc.text", "money":"dollarsign.circle"][rawValue]! }
+    var title: String { ["notes":"Notes", "journal":"Journal", "finance":"Finance", "trading":"Trading", "explore":"Explore", "news":"News", "links":"Links", "agent":"Agent", "documents":"Documents", "money":"Money", "focus":"Focus"][rawValue]! }
+    var icon: String { ["notes":"note.text", "journal":"book.closed", "finance":"chart.line.uptrend.xyaxis", "trading":"chart.bar.xaxis", "explore":"square.grid.3x3.fill", "news":"newspaper", "links":"link", "agent":"sparkles", "documents":"doc.text", "money":"dollarsign.circle", "focus":"timer"][rawValue]! }
     /// Each section's own color in the sidebar.
     var tint: Color {
         switch self {
@@ -147,12 +149,13 @@ enum MacSection: String, CaseIterable, Identifiable {
         case .documents: .indigo
         case .agent: .purple
         case .money: .green
+        case .focus: .focusTint
         }
     }
     /// The section menu groups sections under these headings, in this order.
     var group: String {
         switch self {
-        case .notes, .journal: "Notebook"
+        case .notes, .journal, .focus: "Notebook"
         case .finance, .trading, .explore, .news, .money: "Money"
         case .links, .documents: "Library"
         case .agent: "Assistant"
@@ -169,6 +172,7 @@ struct MacRoot: View {
     @State private var selectedStory: String?
     @State private var selectedTrade: String? = tradingOverview
     @State private var selectedExplore: String? = exploreAll
+    @State private var selectedFocus: String? = focusTimer
     init(model: NotebookModel) {
         self.model = model
         _finance = StateObject(wrappedValue:FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ [weak model] in model?.unlocked ?? false }))
@@ -227,6 +231,7 @@ struct MacRoot: View {
                     story:{ selectedStory = $0; section = .news },
                     trade:{ selectedTrade = $0; section = .trading },
                     thread:{ model.agent.select($0); section = .agent },
+                    focus:{ selectedFocus = focusTimer; section = .focus },
                     newEntry:{ createEntry() })
     }
     private func withEvents(_ view: some View) -> some View {
@@ -266,7 +271,7 @@ struct MacRoot: View {
     private func notebookReloaded() {
         if let newNote, model.notes.contains(where:{ $0.id == newNote.id }) { self.newNote = nil }
         if let newEntry, model.journal.contains(where:{ $0.id == newEntry.id }) { self.newEntry = nil }
-        Task { await finance.refresh() }; model.links.reload(); if !kid { model.trading.reload(); model.explore.reload() }; if kid { model.money.reload() }
+        Task { await finance.refresh() }; model.links.reload(); model.focus.reload(); if !kid { model.trading.reload(); model.explore.reload() }; if kid { model.money.reload() }
     }
     #if DEBUG
     /// Tests open a note directly (--open-note <id>), and more; see MacTestHooks.
@@ -312,6 +317,7 @@ struct MacRoot: View {
         case .agent: MacAgentThreads(agent:model.agent)
         case .documents: MacDocumentsList(documents:model.documents, selection:$selectedDocument)
         case .money: MacMoneySummary(money:model.money, allowance:KidApps.allowance(model.agent.policy))
+        case .focus: MacFocusList(focus:model.focus, selection:$selectedFocus)
         }
     }
     /// The right-hand pane for the selected section.
@@ -352,6 +358,8 @@ struct MacRoot: View {
         } else if section == .agent {
             if kid { KidAsk(agent:model.agent, documents:model.documents) }
             else { MacAgentChat(notebook:model, agent:model.agent, documents:model.documents) }
+        } else if section == .focus {
+            MacFocusDetail(focus:model.focus, selection:$selectedFocus).id(selectedFocus ?? focusTimer)
         } else if section == .money {
             KidMoney(money:model.money, allowance:KidApps.allowance(model.agent.policy))
         } else if section == .documents, let item = model.documents.documents.first(where:{ $0.id == selectedDocument }) {
