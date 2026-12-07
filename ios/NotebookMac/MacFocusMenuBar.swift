@@ -3,9 +3,9 @@ import AppKit
 import Combine
 import NotebookCore
 
-/// The running Focus timer in the menu bar: the time left, and a menu to
-/// pause, resume or stop it, or open Notebook. It's there only while a
-/// session or break is running or paused.
+/// Focus in the menu bar, always: an icon that starts a session or a break,
+/// and while one runs, the time left and a menu to pause, resume, restart or
+/// stop it. Its menu also opens Notebook.
 ///
 /// A plain AppKit status item, kept apart from SwiftUI's scenes on purpose:
 /// a MenuBarExtra ticking each second rebuilds the app's whole main menu, and
@@ -28,11 +28,7 @@ import NotebookCore
     }
 
     private func update() {
-        guard let focus = notebook?.focus, focus.phase != .idle else {
-            tick?.invalidate(); tick = nil
-            if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil }
-            return
-        }
+        guard let focus = notebook?.focus else { return }
         if item == nil {
             let item = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
             let menu = NSMenu(); menu.delegate = self; item.menu = menu
@@ -41,6 +37,8 @@ import NotebookCore
         }
         let symbol = focus.phase == .rest ? "cup.and.saucer" : focus.paused ? "pause.circle" : "timer"
         item?.button?.image = NSImage(systemSymbolName:symbol, accessibilityDescription:"Focus")
+        // Idle, it's just the icon.
+        guard focus.phase != .idle else { tick?.invalidate(); tick = nil; item?.button?.title = ""; return }
         if tick == nil {
             let timer = Timer(timeInterval:1, repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.redraw() } }
             RunLoop.main.add(timer, forMode:.common); tick = timer
@@ -61,15 +59,41 @@ import NotebookCore
         menu.removeAllItems()
         guard let notebook else { return }
         let focus = notebook.focus
-        // The task stays private while Notebook is locked.
-        let heading = focus.phase == .rest ? "On a break" : notebook.unlocked ? focus.task : "Focusing"
+        // A family policy can leave Focus off; then the menu only opens Notebook.
+        if MacSection.visible(notebook.agent.policy).contains(.focus) {
+            if focus.phase == .idle { startItems(menu, notebook) } else { runningItems(menu, notebook) }
+            menu.addItem(.separator())
+        }
+        add(menu, "Open Focus") { [weak self] in self?.open(section:MacSection.focus.rawValue) }
+        add(menu, "Open Notebook") { [weak self] in self?.open(section:nil) }
+    }
+
+    /// Nothing running: start on a recent task, a new one, or a break.
+    private func startItems(_ menu: NSMenu, _ notebook: NotebookModel) {
+        let focus = notebook.focus
+        // Task names stay private while Notebook is locked.
+        let recent = notebook.unlocked ? Array(focus.recentTasks.prefix(5)) : []
+        if !recent.isEmpty {
+            menu.addItem(.sectionHeader(title:"Focus On (\(focus.focusMinutes) min)"))
+            for task in recent { add(menu, task) { focus.draft = task; focus.start() } }
+        }
+        add(menu, "New Focus Session…") { [weak self] in self?.open(section:MacSection.focus.rawValue) }
+        add(menu, "Take a \(focus.breakMinutes)-Minute Break") { focus.startBreak() }
+    }
+
+    /// A session or break running or paused: what it is and its controls.
+    private func runningItems(_ menu: NSMenu, _ notebook: NotebookModel) {
+        let focus = notebook.focus, rest = focus.phase == .rest
+        let heading = rest ? "On a break" : notebook.unlocked ? focus.task : "Focusing"
         menu.addItem(NSMenuItem(title:heading, action:nil, keyEquivalent:""))
         menu.addItem(.separator())
         add(menu, focus.paused ? "Resume" : "Pause") { focus.paused ? focus.resume() : focus.pause() }
-        add(menu, focus.phase == .rest ? "End Break" : "Stop Session") { focus.stop() }
-        menu.addItem(.separator())
-        add(menu, "Open Focus") { [weak self] in self?.open(section:MacSection.focus.rawValue) }
-        add(menu, "Open Notebook") { [weak self] in self?.open(section:nil) }
+        // Restart: the same task (or break) again from full length, keeping nothing.
+        add(menu, "Restart") {
+            let task = focus.task; focus.discard()
+            if rest { focus.startBreak() } else { focus.draft = task; focus.start() }
+        }
+        add(menu, rest ? "End Break" : "Stop Session") { focus.stop() }
     }
 
     private func add(_ menu: NSMenu, _ title: String, _ action: @escaping () -> Void) {
