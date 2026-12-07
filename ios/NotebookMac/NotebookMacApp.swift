@@ -30,7 +30,6 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(NotebookMacDelegate.self) var delegate
     private let model: NotebookModel?
     private let startupError: String?
-    @StateObject private var menuBar: FocusMenuBarState
     static let mainWindow = "main"
     init() {
         do {
@@ -40,8 +39,6 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
             let store = try RecordStore(url:directory.appendingPathComponent("notebook.sqlite"))
             model = NotebookModel(store:store); startupError = nil
         } catch { model = nil; startupError = error.localizedDescription }
-        let focus = model?.focus
-        _menuBar = StateObject(wrappedValue:FocusMenuBarState(focus))
     }
     /// The same folder the Electron app has always used, so existing notes,
     /// journal entries and finance records open in place. NOTEBOOK_DATA_ROOT
@@ -84,12 +81,6 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
         Settings {
             if let model { MacSettings(model:model) }
         }
-        // A running Focus timer shows in the menu bar, and opens Notebook from there.
-        MenuBarExtra(isInserted:$menuBar.shown) {
-            if let model { FocusMenuBarMenu(notebook:model, focus:model.focus) }
-        } label: {
-            if let model { FocusMenuBarLabel(focus:model.focus) }
-        }
     }
 }
 
@@ -97,9 +88,16 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
 struct MacWindow: View {
     @ObservedObject var model: NotebookModel
     @StateObject private var watcher = MacLockWatcher()
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
         Group { if model.unlocked { MacRoot(model:model) } else { MacLockScreen(model:model) } }
-            .onAppear { watcher.start(model); if model.unlocked { model.startPolling() }; acceptInvitations() }
+            .onAppear {
+                watcher.start(model); if model.unlocked { model.startPolling() }; acceptInvitations()
+                // A running Focus timer shows in the menu bar, and opens Notebook from there.
+                let openWindow = openWindow
+                FocusStatusItem.shared.openWindow = { openWindow(id:NotebookMacApp.mainWindow) }
+                FocusStatusItem.shared.attach(model)
+            }
             .onChange(of:model.unlocked) { _, _ in acceptInvitations() }
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in if model.unlocked { Task { await model.sync() } } }
     }
