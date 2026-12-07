@@ -39,6 +39,8 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
             let store = try RecordStore(url:directory.appendingPathComponent("notebook.sqlite"))
             model = NotebookModel(store:store); startupError = nil
         } catch { model = nil; startupError = error.localizedDescription }
+        // Focus is in the menu bar from launch, even if no window opens.
+        if let model { Task { @MainActor in FocusStatusItem.shared.attach(model) } }
     }
     /// The same folder the Electron app has always used, so existing notes,
     /// journal entries and finance records open in place. NOTEBOOK_DATA_ROOT
@@ -93,10 +95,8 @@ struct MacWindow: View {
         Group { if model.unlocked { MacRoot(model:model) } else { MacLockScreen(model:model) } }
             .onAppear {
                 watcher.start(model); if model.unlocked { model.startPolling() }; acceptInvitations()
-                // A running Focus timer shows in the menu bar, and opens Notebook from there.
                 let openWindow = openWindow
                 FocusStatusItem.shared.openWindow = { openWindow(id:NotebookMacApp.mainWindow) }
-                FocusStatusItem.shared.attach(model)
             }
             .onChange(of:model.unlocked) { _, _ in acceptInvitations() }
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in if model.unlocked { Task { await model.sync() } } }

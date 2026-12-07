@@ -107,7 +107,11 @@ import NotebookCore
     /// Brings Notebook forward, opening a window if every one was closed.
     private func open(section: String?) {
         let windows = NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix(NotebookMacApp.mainWindow) == true }
-        if windows.isEmpty { openWindow?() }
+        if windows.isEmpty {
+            // Before any window has opened there's no openWindow yet; reopening
+            // the app asks SwiftUI for one, as a click on the Dock icon does.
+            if let openWindow { openWindow() } else { NSWorkspace.shared.openApplication(at:Bundle.main.bundleURL, configuration:.init()) }
+        }
         NSApp.activate(ignoringOtherApps:true)
         for window in windows {
             if window.isMiniaturized { window.deminiaturize(nil) }
