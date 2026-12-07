@@ -30,6 +30,8 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(NotebookMacDelegate.self) var delegate
     private let model: NotebookModel?
     private let startupError: String?
+    @StateObject private var menuBar: FocusMenuBarState
+    static let mainWindow = "main"
     init() {
         do {
             let directory = Self.dataDirectory()
@@ -38,6 +40,8 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
             let store = try RecordStore(url:directory.appendingPathComponent("notebook.sqlite"))
             model = NotebookModel(store:store); startupError = nil
         } catch { model = nil; startupError = error.localizedDescription }
+        let focus = model?.focus
+        _menuBar = StateObject(wrappedValue:FocusMenuBarState(focus))
     }
     /// The same folder the Electron app has always used, so existing notes,
     /// journal entries and finance records open in place. NOTEBOOK_DATA_ROOT
@@ -49,7 +53,7 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
         return FileManager.default.urls(for:.applicationSupportDirectory, in:.userDomainMask)[0].appendingPathComponent("Notebook")
     }
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id:Self.mainWindow) {
             if let model { MacWindow(model:model).frame(minWidth:820, minHeight:540) }
             else { ContentUnavailableView("Notebook could not open", systemImage:"externaldrive.badge.exclamationmark", description:Text(startupError ?? "Your data has not been changed.")) }
         }
@@ -79,6 +83,12 @@ final class NotebookMacDelegate: NSObject, NSApplicationDelegate {
         }
         Settings {
             if let model { MacSettings(model:model) }
+        }
+        // A running Focus timer shows in the menu bar, and opens Notebook from there.
+        MenuBarExtra(isInserted:$menuBar.shown) {
+            if let model { FocusMenuBarMenu(notebook:model, focus:model.focus) }
+        } label: {
+            if let model { FocusMenuBarLabel(focus:model.focus) }
         }
     }
 }
