@@ -3,7 +3,7 @@ import AppKit
 import Combine
 import NotebookCore
 
-/// Focus in the menu bar, always: an icon that starts a session or a break,
+/// Focus in the menu bar, always: Notebook's icon that starts a session or a break,
 /// and while one runs, the time left and a menu to pause, resume, restart or
 /// stop it. Its menu also opens Notebook.
 ///
@@ -35,10 +35,9 @@ import NotebookCore
             item.button?.imagePosition = .imageLeading
             self.item = item
         }
-        let symbol = focus.phase == .rest ? "cup.and.saucer" : focus.paused ? "pause.circle" : "timer"
-        item?.button?.image = NSImage(systemSymbolName:symbol, accessibilityDescription:"Focus")
+        if item?.button?.image == nil { item?.button?.image = Self.icon }
         // Idle, it's just the icon.
-        guard focus.phase != .idle else { tick?.invalidate(); tick = nil; item?.button?.title = ""; return }
+        guard focus.phase != .idle else { tick?.invalidate(); tick = nil; item?.button?.title = ""; shownColor = nil; return }
         if tick == nil {
             let timer = Timer(timeInterval:1, repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.redraw() } }
             RunLoop.main.add(timer, forMode:.common); tick = timer
@@ -48,11 +47,23 @@ import NotebookCore
 
     private func redraw() {
         guard let focus = notebook?.focus, let button = item?.button else { return }
-        let title = " " + FocusStats.clock(focus.remaining())
-        if button.title != title {
-            button.attributedTitle = NSAttributedString(string:title, attributes:[.font:NSFont.monospacedDigitSystemFont(ofSize:NSFont.systemFontSize, weight:.regular)])
+        // Paused, the time is dimmed; on a break it's marked with a cup.
+        let title = " " + (focus.phase == .rest ? "☕︎ " : "") + FocusStats.clock(focus.remaining())
+        let color: NSColor = focus.paused ? .secondaryLabelColor : .labelColor
+        if button.title != title || shownColor != color {
+            shownColor = color
+            button.attributedTitle = NSAttributedString(string:title, attributes:[.font:NSFont.monospacedDigitSystemFont(ofSize:NSFont.systemFontSize, weight:.regular), .foregroundColor:color])
         }
     }
+    private var shownColor: NSColor?
+
+    /// Notebook's own app icon, sized for the menu bar.
+    private static let icon: NSImage = {
+        let image = (NSApp.applicationIconImage ?? NSImage()).copy() as! NSImage
+        image.size = NSSize(width:18, height:18)
+        image.accessibilityDescription = "Notebook Focus"
+        return image
+    }()
 
     /// The menu is built as it opens, so it always matches the timer.
     func menuNeedsUpdate(_ menu: NSMenu) {
