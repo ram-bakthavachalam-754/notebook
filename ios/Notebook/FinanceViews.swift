@@ -124,7 +124,7 @@ struct NotebookFinance: View {
             .alert("Finance",isPresented:Binding(get:{model.error != nil},set:{if !$0 {model.error=nil}})) { Button("OK") {model.error=nil} } message: { Text(model.error ?? "") }
             .onChange(of:notebook.reloadVersion) { _,_ in Task { await model.refresh() } }
             .onReceive(NotificationCenter.default.publisher(for:.notebookSharesChanged)) { _ in model.reload() }
-            .onChange(of:notebook.unlocked) { _,unlocked in model.accessLocked = !unlocked; if !unlocked { spendingCategory=nil; edit=nil; importing=false; exporting=false; pendingImport=nil; settings=false } }
+            .onChange(of:notebook.canOpen("finance")) { _,unlocked in model.accessLocked = !unlocked; if !unlocked { spendingCategory=nil; edit=nil; importing=false; exporting=false; pendingImport=nil; settings=false } }
         }
     }
     private func accountDetail(_ row: FinanceRow) -> String {

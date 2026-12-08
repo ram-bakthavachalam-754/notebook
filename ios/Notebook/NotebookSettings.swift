@@ -15,6 +15,11 @@ struct NotebookSettings: View {
     @State private var busy = false
     @State private var pairingError: String?
     @State private var waiting: Task<Void,Never>?
+    /// The apps that can lock on their own, as the tab bar names them.
+    static let lockableApps = [LockableApp(id:"notes", title:"Notes", icon:"note.text"), LockableApp(id:"journal", title:"Journal", icon:"book.closed"),
+                               LockableApp(id:"focus", title:"Focus", icon:"timer"), LockableApp(id:"finance", title:"Finance", icon:"chart.line.uptrend.xyaxis"),
+                               LockableApp(id:"news", title:"News", icon:"newspaper"), LockableApp(id:"links", title:"Links", icon:"link"),
+                               LockableApp(id:"agent", title:"Agent", icon:"sparkles"), LockableApp(id:"documents", title:"Documents", icon:"doc.text")]
     var body: some View {
         NavigationStack {
             Form {
@@ -45,10 +50,11 @@ struct NotebookSettings: View {
                 Section {
                     Toggle("Require Face ID or passcode",isOn:Binding(get:{ model.lockEnabled },set:{ enabled in Task { await model.setProtection(enabled) } }))
                 } header: { Text("Privacy") } footer: { Text("Uses this device’s authentication. Sync payloads are encrypted before upload; keys stay in the device Keychain. Keep an authorized device available to pair a replacement.") }
+                if model.lockEnabled { LockScopeSection(model:model, apps:NotebookSettings.lockableApps) }
                 Section {
                     Text("Notebook keeps both versions when the same entry is changed independently. A copy icon identifies entries that need review.").font(.caption).foregroundStyle(.secondary)
                 }
-                if model.unlocked && !model.agent.kidMode {
+                if model.canOpen("agent") && !model.agent.kidMode {
                     Section {
                         NavigationLink { AgentSettingsView(agent:model.agent) } label: {
                             AgentSettingsRow(icon:"sparkles", tint:.purple, title:"AI Agent", value:model.agent.config["model"] ?? "")
@@ -56,7 +62,7 @@ struct NotebookSettings: View {
                         .accessibilityIdentifier("settings-ai-agent")
                     } footer: { Text("The model the agent uses, and how it searches the web.") }
                 }
-                if model.unlocked && !model.agent.kidMode {
+                if model.canOpen("finance") && !model.agent.kidMode {
                     Section {
                         LabeledContent("Status") {
                             if robinhood.connecting { HStack(spacing:6) { ProgressView().controlSize(.small); Text("Finish signing in…") } }
@@ -69,7 +75,7 @@ struct NotebookSettings: View {
                         Text("Real-time stock and option quotes in Finance. You sign in with Robinhood here in Safari; Notebook never sees your password, can't place orders, and keeps its access in this iPhone's keychain. Without it, quotes come from Yahoo Finance.")
                     }
                 }
-                if model.unlocked {
+                if model.appOpen {
                     Section {
                         NavigationLink { FamilySettings(family:model.family, agent:model.agent) } label: { Label("Family", systemImage:"person.2") }
                         NavigationLink { SharingSettings(sharing:model.sharing) } label: { Label("Sharing", systemImage:"person.crop.circle.badge.plus") }

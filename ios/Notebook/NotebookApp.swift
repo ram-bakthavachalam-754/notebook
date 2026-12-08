@@ -10,7 +10,7 @@ final class NotebookSceneDelegate: NSObject, UIWindowSceneDelegate {
     @MainActor private static weak var model: NotebookModel?
     @MainActor static func attach(_ model: NotebookModel) { self.model = model; flush() }
     @MainActor private static func flush() {
-        guard let model, model.unlocked else { return }
+        guard let model, model.appOpen else { return }
         let waiting = pending; pending = []
         for metadata in waiting { Task { await model.sharing.accept(metadata) } }
     }

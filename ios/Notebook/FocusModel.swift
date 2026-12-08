@@ -58,7 +58,7 @@ import UIKit
     // MARK: Records
 
     func reload() {
-        guard notebook?.unlocked == true else { sessions = []; return }
+        guard notebook?.canOpen("focus") == true else { sessions = []; return }
         do {
             if let pending = UserDefaults.standard.array(forKey:Self.pendingKey) as? [[String:Any]], !pending.isEmpty {
                 for record in pending { try store.save(kind:"focus", record:record, resolve:true) }
@@ -79,7 +79,7 @@ import UIKit
     private func save(_ session: FocusSession) {
         var record = session.record
         record["modifiedAt"] = ISO8601DateFormatter().string(from:Date())
-        guard notebook?.unlocked == true else {
+        guard notebook?.canOpen("focus") == true else {
             UserDefaults.standard.set((UserDefaults.standard.array(forKey:Self.pendingKey) ?? []) + [record], forKey:Self.pendingKey); return
         }
         do { try store.save(kind:"focus", record:record, resolve:true); reload(); Task { await notebook?.sync() } }

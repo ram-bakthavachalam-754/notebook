@@ -72,7 +72,7 @@ struct NotebookDocuments: View {
             }
             .onAppear { model.reload() }
             .onChange(of:notebook.reloadVersion) { _,_ in model.reload() }
-            .onChange(of:notebook.unlocked) { _,value in if value { model.reload() } else { selected = nil; importing = false } }
+            .onChange(of:notebook.canOpen("documents")) { _,value in if value { model.reload() } else { selected = nil; importing = false } }
             .alert("Documents",isPresented:Binding(get:{ model.error != nil },set:{ if !$0 { model.error = nil } })) { Button("OK") { model.error = nil } } message: { Text(model.error ?? "") }
         }
     }

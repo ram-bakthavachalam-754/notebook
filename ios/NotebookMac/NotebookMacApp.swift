@@ -92,21 +92,21 @@ struct MacWindow: View {
     @StateObject private var watcher = MacLockWatcher()
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Group { if model.unlocked { MacRoot(model:model) } else { MacLockScreen(model:model) } }
+        Group { if model.appOpen { MacRoot(model:model) } else { MacLockScreen(model:model) } }
             .onAppear {
-                watcher.start(model); if model.unlocked { model.startPolling() }; acceptInvitations()
+                watcher.start(model); if model.appOpen { model.startPolling() }; acceptInvitations()
                 let openWindow = openWindow
                 FocusStatusItem.shared.openWindow = { openWindow(id:NotebookMacApp.mainWindow) }
             }
-            .onChange(of:model.unlocked) { _, _ in acceptInvitations() }
-            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in if model.unlocked { Task { await model.sync() } } }
+            .onChange(of:model.unlocked) { _, _ in acceptInvitations(); if model.appOpen { model.startPolling() } }
+            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in if model.appOpen { Task { await model.sync() } } }
     }
 }
 
 extension MacWindow {
     /// Invitations wait while Notebook is locked, then are accepted.
     func acceptInvitations() {
-        guard model.unlocked else { NotebookMacDelegate.accept = nil; return }
+        guard model.appOpen else { NotebookMacDelegate.accept = nil; return }
         let sharing = model.sharing
         NotebookMacDelegate.accept = { metadata in Task { await sharing.accept(metadata) } }
         for metadata in NotebookMacDelegate.pending { Task { await sharing.accept(metadata) } }
@@ -183,7 +183,7 @@ struct MacRoot: View {
     @State private var selectedFocus: String? = focusTimer
     init(model: NotebookModel) {
         self.model = model
-        _finance = StateObject(wrappedValue:FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ [weak model] in model?.unlocked ?? false }))
+        _finance = StateObject(wrappedValue:FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ [weak model] in model?.canOpen("finance") ?? false }))
     }
     /// The section on screen; none is Home, where Notebook opens.
     @State private var section: MacSection?
@@ -200,7 +200,9 @@ struct MacRoot: View {
     /// sidebar of sections: Home's tiles, the toolbar's Home button and
     /// section menu, and ⌘0–⌘9 move between them.
     @ViewBuilder private var split: some View {
-        if let section, visible.contains(section) {
+        if let section, visible.contains(section), model.isLocked(section.rawValue) {
+            NavigationStack { AppLockedView(model:model, title:name(section), icon:section.icon, tint:section.tint).toolbar { sectionNavigation(section) } }
+        } else if let section, visible.contains(section) {
             NavigationSplitView {
                 content.listStyle(.inset).toolbar { sectionNavigation(section) }
             } detail: {

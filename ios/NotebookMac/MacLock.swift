@@ -115,19 +115,24 @@ struct MacSettings: View {
                 } footer: {
                     Text("Notebook also locks when your Mac sleeps or locks its screen, and when you press ⌘L. This keeps others from opening Notebook; it doesn't encrypt the files on disk.")
                 }
+                if model.lockEnabled {
+                    LockScopeSection(model:model, apps:MacSection.visible(model.agent.policy).map { LockableApp(id:$0.rawValue, title:$0.title, icon:$0.icon) })
+                }
             }
             .tabItem { Label("Privacy", systemImage:"lock") }.tag("privacy")
             MacSyncSettings(model:model)
                 .tabItem { Label("iCloud", systemImage:"icloud") }.tag("icloud")
             FamilySettings(family:model.family, agent:model.agent)
                 .tabItem { Label("Family", systemImage:"person.2") }.tag("family")
-            if model.unlocked && !model.agent.kidMode {
+            if !model.agent.kidMode && model.canOpen("agent") {
                 AgentSettingsView(agent:model.agent)
                     .tabItem { Label("AI Agent", systemImage:"sparkles") }.tag("agent")
+            }
+            if !model.agent.kidMode && model.canOpen("trading") {
                 TradingSettingsView(trading:model.trading, robinhood:model.robinhood)
                     .tabItem { Label("Trading", systemImage:"chart.bar.xaxis") }.tag("trading")
             }
-            if model.unlocked { SharingSettings(sharing:model.sharing).tabItem { Label("Sharing", systemImage:"person.crop.circle.badge.plus") }.tag("sharing") }
+            if model.appOpen { SharingSettings(sharing:model.sharing).tabItem { Label("Sharing", systemImage:"person.crop.circle.badge.plus") }.tag("sharing") }
         }
         .formStyle(.grouped).frame(width:560, height:480)
     }

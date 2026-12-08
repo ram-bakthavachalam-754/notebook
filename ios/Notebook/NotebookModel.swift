@@ -64,6 +64,36 @@ struct NotebookItem: Identifiable {
     @Published private(set) var syncFailed = false
     @Published var unlocked = false
     @Published var lockEnabled = UserDefaults.standard.bool(forKey:"notebook-lock")
+    /// What protection covers: the whole app, or only the apps in `lockedApps`.
+    @Published private(set) var lockScope = LockScope(rawValue:UserDefaults.standard.string(forKey:"notebook-lock-scope") ?? "") ?? .app
+    /// The apps that ask for Face ID, Touch ID or a password when the scope is `.apps`.
+    @Published private(set) var lockedApps = Set(UserDefaults.standard.stringArray(forKey:"notebook-lock-apps") ?? NotebookModel.defaultLockedApps)
+    static let defaultLockedApps = ["journal", "finance"]
+    enum LockScope: String { case app, apps }
+    /// Whether Notebook itself is open: always, when only some apps lock.
+    /// `unlocked` alone says whether every app is open.
+    var appOpen: Bool { unlocked || !lockEnabled || lockScope == .apps }
+    /// Whether this app (a section id: "journal", "finance", …) is behind the lock right now.
+    func isLocked(_ app: String) -> Bool { lockEnabled && !unlocked && (lockScope == .app || lockedApps.contains(app)) }
+    func canOpen(_ app: String) -> Bool { !isLocked(app) }
+    /// The app a stored key belongs to, so the Agent can't read a locked app's data.
+    nonisolated static func app(forKey key: String) -> String? {
+        let name = key.hasPrefix("app_") ? String(key.dropFirst(4)) : key
+        let owners: [(String, String)] = [("notes","notes"), ("journal","journal"), ("portfolio","finance"), ("spending","finance"), ("documents","documents"), ("documentData","documents"),
+                                          ("links","links"), ("money","money"), ("agent","agent"), ("focus","focus"), ("trading","trading"), ("news","news"), ("explore","explore")]
+        return owners.first { name.hasPrefix($0.0) }?.1
+    }
+    /// Changes what's protected. Only while everything is unlocked, so the lock
+    /// can't be loosened by someone who hasn't authenticated.
+    func setLockScope(_ scope: LockScope) {
+        guard unlocked else { return }
+        lockScope = scope; UserDefaults.standard.set(scope.rawValue, forKey:"notebook-lock-scope")
+    }
+    func setLocked(_ app: String, _ locked: Bool) {
+        guard unlocked else { return }
+        if locked { lockedApps.insert(app) } else { lockedApps.remove(app) }
+        UserDefaults.standard.set(lockedApps.sorted(), forKey:"notebook-lock-apps")
+    }
     let store: RecordStore
     let cloud: CloudSync
     private var authenticating = false
@@ -244,14 +274,18 @@ struct NotebookItem: Identifiable {
     func background() {
         pollingTask?.cancel(); pollingTask = nil
         agentInstance?.cancel(); DocumentsModel.clearTemporaryCopies()
-        if lockEnabled { unlocked = false; agentInstance?.locked(); newsInstance?.locked(); tradingInstance?.locked() }
+        guard lockEnabled else { return }
+        unlocked = false
+        if isLocked("agent") { agentInstance?.locked() }
+        if isLocked("news") { newsInstance?.locked() }
+        if isLocked("trading") { tradingInstance?.locked() }
     }
     func unlock() async {
         guard !authenticating else { return }
         authenticating = true; defer { authenticating = false }
         do {
             let context = LAContext(); context.localizedCancelTitle = "Cancel"
-            unlocked = try await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Unlock your private Notebook.")
+            unlocked = try await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:lockScope == .app ? "Unlock your private Notebook." : "Unlock your private apps in Notebook.")
         } catch let error as LAError where [.userCancel, .appCancel, .systemCancel].contains(error.code) {
             // Cancelled, by the person or by the system (the Mac locking its
             // screen, or another app taking over): the lock screen stays up with

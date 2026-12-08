@@ -153,7 +153,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
 
     // MARK: Records
     func reload() {
-        guard notebook?.unlocked == true else { ideas = []; return }
+        guard notebook?.canOpen("trading") == true else { ideas = []; return }
         let rows = (try? store.records("trading")) ?? []
         if let saved = rows.filter({ $0["type"] as? String == "settings" }).max(by: { ($0["modifiedAt"] as? String ?? "") < ($1["modifiedAt"] as? String ?? "") }) {
             settings = Self.defaults.merging(saved) { _, new in new }
@@ -165,7 +165,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     func flag(_ key: String) -> Bool { settings[key] as? Bool ?? Self.defaults[key] as? Bool ?? false }
     var watchlist: [String] { settings["watchlist"] as? [String] ?? [] }
     func saveSettings(_ changes: [String:Any]) {
-        guard notebook?.unlocked == true else { return }
+        guard notebook?.canOpen("trading") == true else { return }
         var record: [String:Any] = (try? store.records("trading", entity:"settings").first) ?? ["id":"settings"]
         for (key, value) in changes { record[key] = value }
         record["type"] = "settings"; record["modifiedAt"] = ISO8601DateFormatter().string(from:Date())
@@ -374,7 +374,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     /// "6:45 AM and 12:30 PM" in this Mac's time zone.
     static var researchTimesHere: String { researchSlots(Date()).map { $0.formatted(date:.omitted, time:.shortened) }.joined(separator:" and ") }
     private func tick() async {
-        guard let notebook, notebook.unlocked, !notebook.agent.kidMode else { return }
+        guard let notebook, notebook.canOpen("trading"), !notebook.agent.kidMode else { return }
         if researchDue, !researching { await research() }
         if marketHours, Date().timeIntervalSince(lastCheck ?? .distantPast) >= 5 * 60 { await check() }
     }
@@ -491,7 +491,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     /// and (if on) the day's movers; look closely at the strongest setups; ask
     /// your model for a plan; size it by your rules; tell you what to buy.
     func research() async {
-        guard let notebook, notebook.unlocked, !researching else { return }
+        guard let notebook, notebook.canOpen("trading"), !researching else { return }
         researching = true; notes = []; defer { researching = false; progress = ""; lastResearch = Date(); saveCache() }
         progress = "Finding stocks…"
         var universe = watchlist + heldTickers.filter { !$0.contains(" ") && $0.count <= 6 }
@@ -559,7 +559,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
             notes.append(.init(ticker:s.ticker, text:why == "No clear signal." ? why : why + s.signals.map(\.name).joined(separator:"; ")))
         }
         for (index, candidate) in candidates.enumerated() {
-            guard notebook.unlocked else { return }
+            guard notebook.canOpen("trading") else { return }
             guard riskRoom > 0 else {
                 notes.insert(.init(ticker:"", text:"Your total risk limit (\(riskLimit.formatted(.currency(code:"USD").precision(.fractionLength(0))))) is used by what you hold and the alerts waiting. Skip or sell something to make room."), at:0)
                 for rest in candidates[index...] { notes.append(.init(ticker:rest.ticker, text:"Not looked at: no room under your total risk limit.")) }
@@ -784,7 +784,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     /// or time limit on daily prices, so the scorecard can say what works.
     /// Old passed setups are cleared after six months.
     func scoreOutcomes() async {
-        guard notebook?.unlocked == true else { return }
+        guard notebook?.canOpen("trading") == true else { return }
         let today = Self.day.string(from:Date())
         let due = (ideas + candidates).filter { $0.outcome == nil && Self.day.string(from:$0.created) < today && !$0.text("exitBy").isEmpty }.prefix(80)
         var bars: [String:[Candle]] = [:], changed = false
@@ -838,7 +838,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
     /// holdings and the market's leaders: what each would have made, in R.
     /// Rules that lost money over 30 or more trades stop counting in research.
     func runBacktest() async {
-        guard backtesting.isEmpty, notebook?.unlocked == true else { return }
+        guard backtesting.isEmpty, notebook?.canOpen("trading") == true else { return }
         backtesting = "Loading three years of prices…"; defer { backtesting = "" }
         let core = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "JPM", "V", "LLY", "UNH", "XOM", "COST", "HD", "NFLX", "AMD", "CRM", "ORCL", "CAT"]
         let mine = watchlist + heldTickers.filter { !$0.contains(" ") && $0.count <= 6 } + leaders().map(\.ticker)
@@ -903,7 +903,7 @@ struct ResearchNote: Identifiable, Codable, Hashable {
 extension TradingModel {
     func agentTool(_ name: String, arguments: Any, canWrite: Bool) async throws -> [String:Any] {
         let args = arguments as? [String:Any] ?? [:]
-        guard notebook?.unlocked == true else { throw NotebookError.message("Unlock Notebook to continue.") }
+        guard notebook?.canOpen("trading") == true else { throw NotebookError.message("Unlock Trading to continue.") }
         switch name {
         case "trading_overview": return await agentOverview()
         case "trading_alerts": return await agentAlerts(args)

@@ -113,7 +113,7 @@ struct ExploreGroup: Identifiable {
     // MARK: Records
     /// Rebuilds the stocks from the cached lists and your placements.
     func reload() {
-        guard notebook?.unlocked == true else { placements = [:]; stocks = [:]; return }
+        guard notebook?.canOpen("explore") == true else { placements = [:]; stocks = [:]; return }
         placements = Dictionary(((try? store.records("explore")) ?? []).filter { $0["_syncConflict"] as? Bool != true }.compactMap { r in (r["id"] as? String).map { ($0, r) } }, uniquingKeysWith:{ a, _ in a })
         var out: [String:ExploreStock] = [:]
         for info in Self.lists {
@@ -201,7 +201,7 @@ struct ExploreGroup: Identifiable {
     /// When Explore opens: lists if they're a week old, placements for new
     /// companies, the day's history, then prices.
     func start() async {
-        guard notebook?.unlocked == true, busy.isEmpty else { return }
+        guard notebook?.canOpen("explore") == true, busy.isEmpty else { return }
         if cache.members.isEmpty || Date().timeIntervalSince(cache.listsCheckedAt ?? .distantPast) > Self.listsMaxAge { await refreshLists() }
         await refreshQuotes()
         if cache.historyDay != TradingModel.day.string(from:Date()) { await refreshHistory() }

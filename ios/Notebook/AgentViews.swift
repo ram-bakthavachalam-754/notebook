@@ -175,7 +175,7 @@ struct NotebookAgent: View {
             }
             .onAppear { agent.reload() }
             .onChange(of:notebook.reloadVersion) { _,_ in agent.reload() }
-            .onChange(of:notebook.unlocked) { _,value in if !value { settings = false; conversations = false; draft = ""; pending = []; attachingFiles = false; agent.locked() } else { agent.reload() } }
+            .onChange(of:notebook.canOpen("agent")) { _,value in if !value { settings = false; conversations = false; draft = ""; pending = []; attachingFiles = false; agent.locked() } else { agent.reload() } }
             .onChange(of:phase) { _,value in if value == .background { settings = false; conversations = false } }
         }
     }

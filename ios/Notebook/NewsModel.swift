@@ -64,7 +64,7 @@ extension NewsStory {
     }
     /// Topics, sources and saved stories, from the notebook (they sync).
     func reload() {
-        guard notebook?.unlocked == true else { saved = []; return }
+        guard notebook?.canOpen("news") == true else { saved = []; return }
         let rows = (try? store.records("news")) ?? []
         var newest: [String:[String:Any]] = [:]
         for row in rows {
@@ -82,7 +82,7 @@ extension NewsStory {
 
     // MARK: Topics and sources
     private func saveSettings() {
-        guard notebook?.unlocked == true else { return }
+        guard notebook?.canOpen("news") == true else { return }
         var record: [String:Any] = (try? store.records("news", entity:"settings").first) ?? ["id":"settings"]
         record["type"] = "settings"; record["topics"] = topics; record["sources"] = sources
         record["modifiedAt"] = ISO8601DateFormatter().string(from:Date())
@@ -108,7 +108,7 @@ extension NewsStory {
     // MARK: Saved stories
     func isSaved(_ story: NewsStory) -> Bool { saved.contains { $0.url == story.url } }
     func toggleSaved(_ story: NewsStory) {
-        guard notebook?.unlocked == true else { return }
+        guard notebook?.canOpen("news") == true else { return }
         let entity = "saved:" + Self.key(story.url)
         do {
             if let row = try store.records("news", entity:entity).first {
@@ -125,7 +125,7 @@ extension NewsStory {
     var stale: Bool { fetchedAt.map { Date().timeIntervalSince($0) > Self.ttl } ?? true }
     /// Called when News opens. Within 30 minutes of the last fetch it shows what it has.
     func refresh(force: Bool = false) async {
-        guard notebook?.unlocked == true, !loading, !topics.isEmpty else { loaded = true; return }
+        guard notebook?.canOpen("news") == true, !loading, !topics.isEmpty else { loaded = true; return }
         let missing = topics.contains { topic in !stories.contains { $0.topic == topic } }
         guard force || stale || missing else { loaded = true; return }
         loading = true; defer { loading = false; loaded = true }

@@ -31,7 +31,7 @@ struct MacHome: View {
         ScrollView {
             VStack(alignment:.leading, spacing:0) {
                 let q = query.trimmingCharacters(in:.whitespaces)
-                if q.isEmpty { tiles } else { HomeSearchResults(model:model, query:q, sections:sections, actions:actions) }
+                if q.isEmpty { tiles } else { HomeSearchResults(model:model, query:q, sections:sections.filter { model.canOpen($0.rawValue) }, actions:actions) }
             }
             .padding(.horizontal, NotebookStyle.pagePadding).padding(.vertical, 26)
             .frame(maxWidth:.infinity, alignment:.leading)
@@ -43,13 +43,20 @@ struct MacHome: View {
     @ViewBuilder private var tiles: some View {
         Text(Self.greeting()).font(NotebookStyle.titleFont)
         Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
-        if sections.contains(.agent) && !kid { askBox.padding(.top, 20) }
+        if sections.contains(.agent) && !kid && model.canOpen("agent") { askBox.padding(.top, 20) }
         LazyVGrid(columns:columns, alignment:.leading, spacing:14) {
             ForEach(sections) { section in tile(section) }
         }
         .padding(.top, 20)
     }
     @ViewBuilder private func tile(_ section: MacSection) -> some View {
+        if model.isLocked(section.rawValue) {
+            HomeTile(section:section, title:kid && section == .agent ? "Ask" : nil, open:{ actions.open(section) }) {
+                Label("Locked", systemImage:"lock.fill").font(.callout).foregroundStyle(.secondary).padding(.vertical, 4)
+            }
+        } else { unlockedTile(section) }
+    }
+    @ViewBuilder private func unlockedTile(_ section: MacSection) -> some View {
         switch section {
         case .notes: NotesTile(model:model, actions:actions)
         case .journal: JournalTile(model:model, actions:actions)

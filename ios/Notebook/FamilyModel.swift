@@ -36,7 +36,7 @@ struct ChildProfile: Identifiable {
         return context.evaluateScript("AgentPolicy.PRESETS[AgentPolicy.presetFor(input)]")?.toDictionary() as? [String:String] ?? [:]
     }
     func reload() {
-        guard notebook?.unlocked == true else { children = []; return }
+        guard notebook?.appOpen == true else { children = []; return }
         do {
             var newest: [String:[String:Any]] = [:]
             for row in try store.records("family") {
@@ -48,7 +48,7 @@ struct ChildProfile: Identifiable {
         } catch { self.error = error.localizedDescription }
     }
     private func write(_ raw: [String:Any]) throws {
-        guard notebook?.unlocked == true else { throw NotebookError.message("Unlock Notebook to continue.") }
+        guard notebook?.appOpen == true else { throw NotebookError.message("Unlock Notebook to continue.") }
         var record = raw; record["modifiedAt"] = ISO8601DateFormatter().string(from:Date())
         try store.save(kind:"family", record:record, resolve:true)
         reload(); Task { await notebook?.sync() }

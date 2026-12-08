@@ -47,7 +47,7 @@ struct NotebookFocus: View {
             #endif
             .onAppear { focus.reload() }
             .onChange(of:notebook.reloadVersion) { _, _ in focus.reload() }
-            .onChange(of:notebook.unlocked) { _, _ in focus.reload() }
+            .onChange(of:notebook.canOpen("focus")) { _, _ in focus.reload() }
             .confirmationDialog("Delete this session?", isPresented:Binding(get:{ deleting != nil }, set:{ if !$0 { deleting = nil } }), titleVisibility:.visible) {
                 Button("Delete Session", role:.destructive) { if let deleting { focus.delete(deleting) } }
             }

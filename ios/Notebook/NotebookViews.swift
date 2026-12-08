@@ -33,7 +33,7 @@ struct NotebookRoot: View {
     @State private var homePath: [HomeRoute] = []
     init(model: NotebookModel) {
         self.model = model
-        _finance = StateObject(wrappedValue:FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ [weak model] in model?.unlocked == true }))
+        _finance = StateObject(wrappedValue:FinanceModel(store:model.store, shares:model.shareLibrary, authorized:{ [weak model] in model?.canOpen("finance") == true }))
     }
     /// The last hundred tab choices, most recent last. The bar is ordered by
     /// how often each app appears here, so it follows how the notebook is used.
@@ -97,7 +97,13 @@ struct NotebookRoot: View {
         usageLog = (usage + [id]).suffix(100).joined(separator:",")
     }
     private func label(_ app: NotebookTab) -> some View { Label(app.title,systemImage:app.icon) }
+    /// An app, or what stands in for it while it's locked.
     @ViewBuilder private func content(_ id: String) -> some View {
+        if model.isLocked(id), let app = apps.first(where:{ $0.id == id }) {
+            NotebookStack { AppLockedView(model:model, title:app.title, icon:app.icon, tint:app.tint).navigationTitle(app.title) }
+        } else { unlockedContent(id) }
+    }
+    @ViewBuilder private func unlockedContent(_ id: String) -> some View {
         switch id {
         case "notes": NotebookList(model:model,kind:"notes",settings:$settings)
         case "journal": NotebookList(model:model,kind:"journal",settings:$settings)
@@ -123,6 +129,9 @@ struct NotebookRoot: View {
         else { homePath.append(.section(id)) }
     }
     @ViewBuilder private func destination(_ route: HomeRoute) -> some View {
+        if model.isLocked(route.app) { content(route.app).environment(\.notebookHosted,true) } else { unlockedDestination(route) }
+    }
+    @ViewBuilder private func unlockedDestination(_ route: HomeRoute) -> some View {
         switch route {
         case .section(let id): content(id).environment(\.notebookHosted,true)
         case .item(let kind, let item): NotebookEditor(model:model, kind:kind, item:(kind == "notes" ? model.notes : model.journal).first { $0.id == item.id } ?? item)
@@ -139,7 +148,7 @@ struct NotebookRoot: View {
                 ForEach(bar) { app in content(app.id).tabItem { label(app) }.tag(app.id) }
             }
             .sheet(isPresented:$settings) { NotebookSettings(model:model) }
-            if !model.unlocked || (phase != .active && model.lockEnabled) {
+            if !model.appOpen || (phase != .active && model.lockEnabled) {
                 Color.pageBackground.ignoresSafeArea()
                 VStack(spacing:22) {
                     Image(systemName:"lock.shield").font(.system(size:46,weight:.light)).foregroundStyle(.secondary)
@@ -176,7 +185,7 @@ struct NotebookRoot: View {
             else if phase == .background { settings = false; model.background(); reorder() }
         }
         .alert("Notebook",isPresented:Binding(get:{ model.error != nil },set:{ if !$0 { model.error = nil } })) { Button("OK") { model.error = nil } } message: { Text(model.error ?? "") }
-        .alert("Shared with you",isPresented:Binding(get:{ model.unlocked && !model.sharing.notices.isEmpty },set:{ if !$0 { model.sharing.dismissNotices() } })) { Button("OK") { model.sharing.dismissNotices() } } message: { Text(model.sharing.notices.joined(separator:"\n")) }
+        .alert("Shared with you",isPresented:Binding(get:{ model.appOpen && !model.sharing.notices.isEmpty },set:{ if !$0 { model.sharing.dismissNotices() } })) { Button("OK") { model.sharing.dismissNotices() } } message: { Text(model.sharing.notices.joined(separator:"\n")) }
         .onChange(of:model.unlocked) { _, _ in NotebookSceneDelegate.attach(model) }
         .onAppear { NotebookSceneDelegate.attach(model) }
     }

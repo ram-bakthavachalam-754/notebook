@@ -23,7 +23,7 @@ struct SavingsGoal: Identifiable, Equatable {
     private let store: RecordStore
     init(notebook: NotebookModel) { self.notebook = notebook; store = notebook.store; reload() }
     func reload() {
-        guard notebook?.unlocked == true else { goals = []; return }
+        guard notebook?.canOpen("money") == true else { goals = []; return }
         do {
             // One version of each goal: the most recently changed.
             var newest: [String:[String:Any]] = [:]
@@ -36,7 +36,7 @@ struct SavingsGoal: Identifiable, Equatable {
         } catch { self.error = error.localizedDescription }
     }
     private func write(_ raw: [String:Any]) {
-        guard notebook?.unlocked == true else { error = "Unlock Notebook to continue."; return }
+        guard notebook?.canOpen("money") == true else { error = "Unlock Money to continue."; return }
         var record = raw; record["modifiedAt"] = ISO8601DateFormatter().string(from:Date())
         do { try store.save(kind:"money", record:record, resolve:true); reload(); Task { await notebook?.sync() } }
         catch { self.error = error.localizedDescription }

@@ -83,7 +83,7 @@ import NotebookCore
     private func startItems(_ menu: NSMenu, _ notebook: NotebookModel) {
         let focus = notebook.focus
         // Task names stay private while Notebook is locked.
-        let recent = notebook.unlocked ? Array(focus.recentTasks.prefix(5)) : []
+        let recent = notebook.canOpen("focus") ? Array(focus.recentTasks.prefix(5)) : []
         if !recent.isEmpty {
             menu.addItem(.sectionHeader(title:"Focus On (\(focus.focusMinutes) min)"))
             for task in recent { add(menu, task) { focus.draft = task; focus.start() } }
@@ -95,7 +95,7 @@ import NotebookCore
     /// A session or break running or paused: what it is and its controls.
     private func runningItems(_ menu: NSMenu, _ notebook: NotebookModel) {
         let focus = notebook.focus, rest = focus.phase == .rest
-        let heading = rest ? "On a break" : notebook.unlocked ? focus.task : "Focusing"
+        let heading = rest ? "On a break" : notebook.canOpen("focus") ? focus.task : "Focusing"
         menu.addItem(NSMenuItem(title:heading, action:nil, keyEquivalent:""))
         menu.addItem(.separator())
         add(menu, focus.paused ? "Resume" : "Pause") { focus.paused ? focus.resume() : focus.pause() }

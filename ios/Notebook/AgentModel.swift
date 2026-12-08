@@ -138,24 +138,24 @@ private final class AgentNetworkDelegate: NSObject, URLSessionTaskDelegate {
         if let data = UserDefaults.standard.data(forKey:"notebook-agent-config"), let saved = (try? JSONSerialization.jsonObject(with:data)) as? [String:String] { config = saved }
         context.exceptionHandler = { [weak self] _,value in self?.engineError = value?.toString() }
         let get: @convention(block) (String) -> String = { [weak self] key in
-            do { guard let self else { return "{}" }; try self.checkAccess(); return try jsonString(["value":self.store.getKey(key) ?? NSNull()]) }
+            do { guard let self else { return "{}" }; try self.checkAccess(key); return try jsonString(["value":self.store.getKey(key) ?? NSNull()]) }
             catch { return (try? jsonString(["error":error.localizedDescription])) ?? "{}" }
         }
         let set: @convention(block) (String,String) -> String = { [weak self] key,text in
             do {
-                guard let self else { return "{}" }; try self.checkAccess(); try Task.checkCancellation()
+                guard let self else { return "{}" }; try self.checkAccess(key); try Task.checkCancellation()
                 let saved = try self.store.setKey(key,value:jsonObject(text)); self.notebook?.reload()
                 return try jsonString(["value":saved])
             } catch { return (try? jsonString(["error":error.localizedDescription])) ?? "{}" }
         }
         let remove: @convention(block) (String) -> String = { [weak self] key in
-            do { guard let self else { return "{}" }; try self.checkAccess(); try Task.checkCancellation(); try self.store.deleteKey(key); self.notebook?.reload(); return try jsonString(["value":true]) }
+            do { guard let self else { return "{}" }; try self.checkAccess(key); try Task.checkCancellation(); try self.store.deleteKey(key); self.notebook?.reload(); return try jsonString(["value":true]) }
             catch { return (try? jsonString(["error":error.localizedDescription])) ?? "{}" }
         }
         context.setObject(get,forKeyedSubscript:"agentRead" as NSString); context.setObject(set,forKeyedSubscript:"agentWrite" as NSString); context.setObject(remove,forKeyedSubscript:"agentRemove" as NSString)
         // The Finance screen's price cache, so the agent values holdings with the same quotes.
         let prices: @convention(block) () -> String? = { [weak self] in
-            guard let self, (try? self.checkAccess()) != nil else { return nil }
+            guard let self, (try? self.checkAccess("app_portfolio")) != nil else { return nil }
             return try? String(contentsOf:FinanceModel.priceCacheURL(self.store), encoding:.utf8)
         }
         context.setObject(prices,forKeyedSubscript:"agentPriceCache" as NSString)
@@ -181,7 +181,14 @@ private final class AgentNetworkDelegate: NSObject, URLSessionTaskDelegate {
             reload()
         } catch { self.error = error.localizedDescription }
     }
-    private func checkAccess() throws { guard notebook?.unlocked == true else { throw NotebookError.message("Unlock Notebook to continue.") } }
+    private func checkAccess() throws { guard notebook?.canOpen("agent") == true else { throw NotebookError.message("Unlock Agent to continue.") } }
+    /// A locked app's data stays out of the Agent's reach, even while the Agent is open.
+    private func checkAccess(_ key: String) throws {
+        try checkAccess()
+        if let app = NotebookModel.app(forKey:key), notebook?.canOpen(app) != true {
+            throw NotebookError.message("\(app.prefix(1).uppercased() + app.dropFirst()) is locked. Unlock it in Notebook to let the Agent use it.")
+        }
+    }
     @discardableResult private func evaluate(_ script: String, input: Any? = nil) throws -> JSValue {
         engineError = nil; context.exception = nil
         if let input { context.setObject(input,forKeyedSubscript:"input" as NSString) }
@@ -196,7 +203,7 @@ private final class AgentNetworkDelegate: NSObject, URLSessionTaskDelegate {
         return formatter.string(from:Date())
     }
     func reload() {
-        guard notebook?.unlocked == true else { messages = []; threads = []; return }
+        guard notebook?.canOpen("agent") == true else { messages = []; threads = []; return }
         do {
             let storedThreads = try rows("app_agentThreads","threads")
             threads = (try evaluate("AgentCore.threads(input)",input:storedThreads).toArray() as? [[String:Any]] ?? []).map { AgentThread(raw:$0) }
@@ -629,7 +636,7 @@ private final class AgentNetworkDelegate: NSObject, URLSessionTaskDelegate {
                 throw NotebookError.message("Step limit reached. Completed actions are saved; send a follow-up to continue.")
             } catch {
                 let message = Task.isCancelled ? "Stopped. Completed actions remain saved." : kid != nil ? "Something went wrong. Try again in a moment." : error.localizedDescription
-                if notebook?.unlocked == true {
+                if notebook?.canOpen("agent") == true {
                     // An interrupted kid answer was never checked, so it isn't kept.
                     if !receivedText.isEmpty && kid == nil { try? append(["role":"assistant","content":receivedText,"interrupted":true]) }
                     self.error = message; try? append(["role":"notice","content":message])

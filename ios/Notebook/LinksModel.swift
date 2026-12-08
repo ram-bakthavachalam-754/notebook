@@ -37,9 +37,9 @@ struct LinkItem: Identifiable, Equatable {
     private let store: RecordStore
     private let web = AgentWebTransport()
     init(notebook: NotebookModel) { self.notebook = notebook; store = notebook.store; reload() }
-    private func checkAccess() throws { guard notebook?.unlocked == true else { throw NotebookError.message("Unlock Notebook to continue.") } }
+    private func checkAccess() throws { guard notebook?.canOpen("links") == true else { throw NotebookError.message("Unlock Links to continue.") } }
     func reload() {
-        guard notebook?.unlocked == true else { links = []; collections = []; return }
+        guard notebook?.canOpen("links") == true else { links = []; collections = []; return }
         let store = store, library = notebook?.shareLibrary
         Task { [weak self] in
             do {
@@ -181,7 +181,7 @@ struct LinkItem: Identifiable, Equatable {
     private var importing = false
     /// Adds the links saved from the share sheet since Notebook was last open.
     func importInbox() async {
-        guard notebook?.unlocked == true, !importing else { return }
+        guard notebook?.canOpen("links") == true, !importing else { return }
         importing = true; defer { importing = false }
         for (entry, file) in LinkInbox.pending() {
             if let saved = await add(entry.url, collection:nil) {
@@ -189,7 +189,7 @@ struct LinkItem: Identifiable, Equatable {
                 let title = (saved.raw["title"] as? String ?? "").isEmpty && !entry.title.isEmpty ? entry.title : nil
                 let note = saved.note.isEmpty && !entry.note.isEmpty ? entry.note : nil
                 if title != nil || note != nil { update(saved, title:title, note:note) }
-            } else if notebook?.unlocked != true { return }
+            } else if notebook?.canOpen("links") != true { return }
             else { error = nil }
             try? FileManager.default.removeItem(at:file)
         }

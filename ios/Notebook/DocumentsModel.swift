@@ -51,9 +51,9 @@ struct DocumentItem: Identifiable, Hashable {
     private weak var notebook: NotebookModel?
     private let store: RecordStore
     init(notebook: NotebookModel) { self.notebook = notebook; store = notebook.store; reload() }
-    private func checkAccess() throws { guard notebook?.unlocked == true else { throw NotebookError.message("Unlock Notebook to continue.") } }
+    private func checkAccess() throws { guard notebook?.canOpen("documents") == true else { throw NotebookError.message("Unlock Documents to continue.") } }
     func reload() {
-        guard notebook?.unlocked == true else { documents = []; return }
+        guard notebook?.canOpen("documents") == true else { documents = []; return }
         let store = store
         Task { [weak self] in
             do {

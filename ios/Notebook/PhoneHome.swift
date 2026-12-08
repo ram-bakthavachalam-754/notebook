@@ -9,6 +9,15 @@ enum HomeRoute: Hashable {
     case item(kind: String, NotebookItem)
     case document(String)
     case story(String)
+    /// The app this leads into, so a locked app stays locked when reached from Home.
+    var app: String {
+        switch self {
+        case .section(let id): id
+        case .item(let kind, _): kind
+        case .document: "documents"
+        case .story: "news"
+        }
+    }
 }
 
 /// The tab Notebook opens on: a greeting, a question for the agent, a tile
@@ -45,13 +54,20 @@ struct PhoneHome: View {
     @ViewBuilder private var tiles: some View {
         Text(Self.greeting()).font(NotebookStyle.titleFont).padding(.top, 6)
         Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(.secondary).padding(.top, 2)
-        if apps.contains(where:{ $0.id == "agent" }) && !kid { askBox.padding(.top, 18) }
+        if apps.contains(where:{ $0.id == "agent" }) && !kid && model.canOpen("agent") { askBox.padding(.top, 18) }
         LazyVGrid(columns:columns, alignment:.leading, spacing:14) {
             ForEach(apps) { app in tile(app) }
         }
         .padding(.top, 18)
     }
     @ViewBuilder private func tile(_ app: NotebookTab) -> some View {
+        if model.isLocked(app.id) {
+            PhoneTile(app:app, open:open) {
+                Label("Locked", systemImage:"lock.fill").font(.callout).foregroundStyle(.secondary).padding(.vertical, 4)
+            }
+        } else { unlockedTile(app) }
+    }
+    @ViewBuilder private func unlockedTile(_ app: NotebookTab) -> some View {
         switch app.id {
         case "notes": PhoneNotesTile(model:model, app:app, open:open, push:push)
         case "journal": PhoneJournalTile(model:model, app:app, open:open, push:push)
@@ -292,7 +308,7 @@ private struct PhoneHomeSearch: View {
     let open: (String) -> Void
     let push: (HomeRoute) -> Void
     private func has(_ text: String) -> Bool { text.localizedCaseInsensitiveContains(query) }
-    private func shows(_ id: String) -> Bool { apps.contains { $0.id == id } }
+    private func shows(_ id: String) -> Bool { apps.contains { $0.id == id } && model.canOpen(id) }
     var body: some View {
         let notes = shows("notes") ? model.notes.filter { has($0.title) || has($0.preview) || $0.tags.contains(where:has) } : []
         let entries = shows("journal") ? model.journal.filter { has($0.preview) || $0.tags.contains(where:has) } : []
